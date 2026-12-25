@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Freightarr</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --accent: #0c8f86; --header: #0b7d76; --header-ink: #fff; --side: #37404d; --side-on: #2a313c; --side-ink: #e1e4e8;
+  --tool: #4b5563; --tool-ink: #fff; --tool-hover: #9fe8e1; --page: #f5f7fa; --card: #fff; --ink: #41474f; --soft: #6f7782; --line: #dfe3e8;
+  --hover: #eef2f5; --field: #fff; --field-line: #ccd2d9; --bar: #dde2e8;
+  --blue: #3d83dc; --green: #1f9d46; --red: #dd4343; --orange: #d98200; --purple: #7a43b6; --link: #0a7a73;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #2bb5aa; --header: #2a2a2a; --side: #2a2a2a; --side-on: #333; --side-ink: #e1e2e3;
+    --tool: #262626; --page: #202020; --card: #2a2a2a; --ink: #ccc; --soft: #989898; --line: #3b3b3b;
+    --hover: #313131; --field: #333; --field-line: #484848; --bar: #454545;
+    --blue: #3d79c4; --green: #1d8a40; --red: #cf4545; --orange: #bd7400; --link: #4fcabf;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid: 60px minmax(0, 1fr) / 210px minmax(0, 1fr); background: var(--page); color: var(--ink); font: 14px/1.43 Roboto, "Open Sans", "Noto Sans", "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; }
+button:disabled { cursor: default; opacity: .45; }
+a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.i { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; flex: none; }
+.soft { color: var(--soft); } .bad { color: var(--red); } .grow { flex: 1; }
+
+/* Header and sidebar */
+#top { grid-column: 1 / -1; background: var(--header); color: var(--header-ink); display: flex; align-items: center; z-index: 6; }
+#brand { width: 210px; padding-left: 20px; display: flex; align-items: center; gap: 11px; font-size: 19px; font-weight: 500; color: inherit; }
+#brand:hover { text-decoration: none; }
+#brand svg { width: 31px; height: 31px; }
+#burger { display: none; padding: 12px; font-size: 20px; }
+#find { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid rgb(255 255 255 / .75); }
+#find input { background: none; border: 0; outline: 0; width: 210px; padding: 5px 0; color: inherit; }
+#find input::placeholder { color: inherit; opacity: .8; }
+#leave { margin-left: auto; padding: 12px 20px; font-size: 18px; } #leave:hover { color: var(--tool-hover); }
+/* Nothing but the sign-in page shows until there is a session */
+body.guest > :not(#login), body.start > * { display: none; }
+#login { grid-area: 1 / 1 / -1 / -1; overflow: auto; display: grid; place-items: center; padding: 24px 16px; z-index: 9; }
+#login form { width: min(370px, 100%); background: var(--card); border-radius: 6px; overflow: hidden; box-shadow: 0 2px 16px rgb(0 0 0 / .28); }
+#login .mast { background: #0b7d76; color: #fff; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 24px; font-size: 25px; font-weight: 500; } #login .mast svg { width: 46px; height: 46px; }
+#login .in { padding: 26px 28px 28px; display: grid; gap: 17px; } #login label:not(.stay) { display: grid; gap: 6px; font-weight: 700; } #login input:not([type=checkbox]) { padding: 10px 12px; font-size: 16px; font-weight: 400; }
+#login .btn { padding: 10px; font-size: 16px; text-align: center; } #login .alert { margin: 0; } #login p { margin: 0; }
+#side { background: var(--side); color: var(--side-ink); overflow: auto; z-index: 5; }
+#side a { display: flex; align-items: center; gap: 13px; padding: 12px 20px 12px 17px; border-left: 3px solid transparent; color: inherit; }
+#side a:hover { color: var(--accent); text-decoration: none; }
+#side .group.on { background: var(--side-on); }
+#side .group.on > a:first-child { border-color: var(--accent); }
+#side .sub { padding: 9px 20px 9px 47px; }
+#side a[aria-current=page] { color: var(--accent); }
+.badge { margin-left: auto; background: var(--red); color: #fff; border-radius: 9px; font-size: 11px; line-height: 18px; min-width: 18px; padding: 0 5px; text-align: center; }
+.badge.ok { background: var(--accent); }
+@media (prefers-color-scheme: dark) { .badge.ok { color: #111; } }
+
+/* Page: toolbar, scrolling body, footer */
+#page { display: flex; flex-direction: column; min-height: 0; position: relative; }
+.toolbar { background: var(--tool); color: var(--tool-ink); height: 60px; flex: none; display: flex; justify-content: space-between; padding: 0 14px; z-index: 4; }
+.toolbar > div { display: flex; }
+.tb { width: 68px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 11px; line-height: 13px; text-align: center; position: relative; }
+.tb .i { width: 20px; height: 20px; }
+.tb:hover:not(:disabled), .tb.on { color: var(--tool-hover); }
+.sep { width: 1px; margin: 12px 8px; background: rgb(255 255 255 / .25); }
+.menu { position: relative; }
+.menu > div { position: absolute; right: 0; top: 60px; background: var(--tool); min-width: 200px; box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+.toolbar > div:first-child .menu > div { right: auto; left: 0; }
+.menu > div button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 9px 16px; }
+.menu > div button:hover { background: rgb(255 255 255 / .1); }
+#body { flex: 1; overflow: auto; padding: 20px; min-height: 0; }
+#body.flush { padding: 0; }
+.alert { padding: 11px 15px; margin-bottom: 16px; border: 1px solid var(--red); border-left-width: 5px; background: var(--card); overflow-wrap: anywhere; }
+.empty { text-align: center; color: var(--soft); padding: 60px 20px; font-size: 17px; }
+.empty p { margin: 0 0 16px; }
+
+/* Buttons, labels, fields */
+.btn { border: 1px solid var(--field-line); background: var(--card); border-radius: 4px; padding: 6px 15px; }
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn.main { background: var(--link); border-color: var(--link); color: var(--card); }
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn:is(.main, .danger):hover:not(:disabled) { filter: brightness(1.1); }
+.ico { padding: 4px; color: var(--soft); } .ico:hover:not(:disabled) { color: var(--accent); }
+.tag { display: inline-block; border: 1px solid var(--k, var(--soft)); background: var(--k, var(--soft)); color: #fff; border-radius: 2px; font-size: 11px; line-height: 16px; padding: 0 5px; white-space: nowrap; }
+.tag.line { background: none; color: var(--ink); }
+input:is([type=text], [type=search]), select { width: 100%; background: var(--field); border: 1px solid var(--field-line); border-radius: 4px; padding: 7px 12px; }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); vertical-align: -4px; margin: 0; }
+
+/* Progress bars use the same colours the other arr apps do */
+.bar { position: relative; background: var(--bar); height: 20px; border-radius: 4px; overflow: hidden; text-align: center; font-size: 12px; line-height: 20px; color: var(--ink); }
+.bar i { position: absolute; inset: 0 auto 0 0; background: var(--k); }
+.bar span { position: absolute; inset: 0; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+.bar span.over { color: #fff; clip-path: inset(0 calc(100% - var(--w)) 0 0); }
+
+/* Tables */
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-weight: 700; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+tbody tr:hover { background: var(--hover); }
+.scroll { overflow-x: auto; }
+.num { white-space: nowrap; }
+
+/* Library table: a row per title, a column per server */
+.row { display: grid; grid-template-columns: 34px minmax(170px, 1.2fr) repeat(var(--n), minmax(230px, 1fr)); align-items: center; border-top: 1px solid var(--line); min-height: 40px; content-visibility: auto; contain-intrinsic-size: auto 40px; }
+.row:hover { background: var(--hover); }
+.row.head { position: sticky; top: 0; z-index: 2; background: var(--page); border: 0; border-bottom: 1px solid var(--line); font-weight: 700; content-visibility: visible; }
+.row > * { padding: 5px 8px; min-width: 0; }
+.row .t { overflow-wrap: anywhere; }
+.cell { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(70px, .7fr) 68px; gap: 10px; align-items: center; align-self: stretch; width: 100%; }
+.cell .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cell .z { text-align: right; }
+.selecting .pick:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+.pick[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* Posters */
+.posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(162px, 1fr)); gap: 18px 16px; }
+.poster { background: var(--card); box-shadow: 0 0 0 1px var(--line); content-visibility: auto; contain-intrinsic-size: auto 330px; min-width: 0; }
+.poster:hover { box-shadow: 0 0 10px rgb(0 0 0 / .4); }
+.art { display: block; position: relative; aspect-ratio: 2 / 3; background: #46515f; color: #fff; overflow: hidden; width: 100%; }
+.art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.art b { position: absolute; inset: 0; display: grid; place-content: center; padding: 14px; text-align: center; font-size: 17px; font-weight: 500; overflow-wrap: anywhere; }
+.art .end { position: absolute; top: 0; right: 0; border: 13px solid; border-color: var(--red) var(--red) transparent transparent; }
+.poster .cap { padding: 7px 8px 8px; font-size: 12px; text-align: center; }
+.poster .cap .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.strip { display: grid; grid-template-columns: 1fr auto; width: 100%; gap: 2px 6px; padding: 4px 5px; margin-top: 3px; font-size: 11.5px; }
+.strip .bar { grid-column: 1 / -1; height: 5px; border-radius: 2px; }
+
+.jump { position: absolute; right: 2px; top: 74px; bottom: 14px; width: 22px; display: flex; flex-direction: column; justify-content: center; z-index: 3; font-size: 12px; }
+.jump button { flex: 0 1 21px; text-align: center; color: var(--soft); } .jump button:hover { color: var(--accent); font-weight: 700; }
+#body.jumpy { padding-right: 34px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px 50px; margin-top: 26px; font-size: 13px; }
+.legend div div { margin: 3px 0; } .legend i { display: inline-block; width: 28px; height: 11px; border-radius: 3px; background: var(--k); margin-right: 8px; }
+.legend dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 0; align-content: start; } .legend dt { font-weight: 700; } .legend dd { margin: 0; text-align: right; }
+
+.selbar { background: var(--card); box-shadow: 0 -2px 10px rgb(0 0 0 / .25); flex: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px; z-index: 4; }
+.selbar p { margin: 0 0 0 auto; font-weight: 700; }
+
+/* Detail page */
+.hero { position: relative; background: #1c222a center 25% / cover; color: #fff; }
+.hero::before { content: ""; position: absolute; inset: 0; background: rgb(0 0 0 / .72); }
+.hero > div { position: relative; display: flex; gap: 32px; padding: 30px; }
+.hero .art { width: 180px; flex: none; align-self: flex-start; }
+.hero h1 { margin: 0; font-size: 42px; font-weight: 300; line-height: 1.12; overflow-wrap: anywhere; }
+.hero .facts { margin: 8px 0 14px; font-size: 17px; display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.hero .tag { font-size: 13px; line-height: 22px; padding: 0 8px; margin: 0 6px 6px 0; white-space: normal; overflow-wrap: anywhere; } .hero .tag.line { color: #fff; border-color: rgb(255 255 255 / .6); }
+.hero p { max-width: 80ch; margin: 10px 0 0; }
+.hero a { color: #8ff0e7; }
+.pad { padding: 20px; }
+.season { display: flex; align-items: center; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 13px 18px; margin-bottom: 14px; }
+.season h2 { font-size: 21px; font-weight: 400; margin: 0; min-width: 130px; } .season .ico .i { width: 20px; height: 20px; }
+
+h2.sect { font-size: 21px; font-weight: 400; margin: 28px 0 14px; padding-bottom: 6px; border-bottom: 1px solid var(--line); } h2.sect:first-child { margin-top: 0; }
+
+/* Add new */
+.big { display: flex; margin-bottom: 24px; } .big input { font-size: 17px; padding: 11px 16px; border-radius: 4px 0 0 4px !important; } .big button { border-radius: 0 4px 4px 0; padding: 0 20px; }
+.found { display: flex; gap: 20px; width: 100%; background: var(--card); padding: 18px; margin-bottom: 16px; box-shadow: 0 0 0 1px var(--line); }
+.found:hover:not(:disabled) { background: var(--hover); } .found .art { width: 116px; flex: none; align-self: flex-start; } .found .art b { font-size: 13px; }
+.found h2 { font-weight: 300; font-size: 30px; line-height: 1.15; margin: 0 0 8px; } .found p { margin: 10px 0 0; }
+
+/* Files */
+.panes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; height: 100%; min-height: 380px; }
+.pane { background: var(--card); border: 1px solid var(--line); border-radius: 4px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pane header { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; } .pane header select { width: auto; }
+.crumbs { padding: 0 14px 10px; overflow-wrap: anywhere; } .crumbs button, .pane li button { color: var(--link); }
+.pane ul { list-style: none; margin: 0; padding: 0; flex: 1; overflow: auto; border-block: 1px solid var(--line); }
+.pane li { display: flex; gap: 11px; align-items: center; padding: 7px 14px; border-bottom: 1px solid var(--line); } .pane li:hover { background: var(--hover); }
+.pane li .n { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pane footer { padding: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* Settings */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 18px; }
+.cardb { background: var(--card); box-shadow: 0 0 10px 1px rgb(0 0 0 / .13); border-radius: 4px; padding: 18px 20px; min-height: 126px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px; min-width: 0; }
+.cardb:hover { background: var(--hover); }
+.cardb b { font-size: 21px; font-weight: 300; overflow-wrap: anywhere; } .cardb span { overflow-wrap: anywhere; }
+.cardb.add { align-items: center; justify-content: center; color: var(--soft); } .cardb.add .i { width: 42px; height: 42px; }
+.form { max-width: 860px; } .f small { grid-column: 2; color: var(--soft); font-size: 12.5px; }
+.methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; margin-bottom: 26px; }
+.methods label { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; align-content: start; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 13px 15px; cursor: pointer; }
+.methods label:hover { background: var(--hover); } .methods label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.methods input { accent-color: var(--accent); width: 17px; height: 17px; margin: 2px 0 0; } .methods p { grid-column: 2; margin: 0; font-size: 13px; }
+.rowed { display: flex; gap: 8px; margin-bottom: 7px; align-items: center; } .rowed > :is(input, select) { flex: 1; min-width: 0; }
+.result { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 14px; } .result:empty { display: none; } .result div { display: flex; gap: 9px; align-items: flex-start; margin: 5px 0; overflow-wrap: anywhere; } .result .i { margin-top: 3px; }
+code { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 12.5px; background: var(--field); border: 1px solid var(--field-line); border-radius: 3px; padding: 6px 9px; display: block; overflow-wrap: anywhere; user-select: all; }
+.checks { display: flex; flex-wrap: wrap; gap: 7px 20px; } .checks label { display: flex; gap: 8px; align-items: center; }
+.off td { color: var(--soft); }
+td.tight, th.tight { width: 1%; white-space: nowrap; }
+summary { cursor: pointer; color: var(--link); margin: 4px 0 16px; }
+
+/* Modal */
+input[type=number], input[type=password] { width: 100%; background: var(--field); border: 1px solid var(--field-line); border-radius: 4px; padding: 7px 12px; }
+dialog { max-height: calc(100vh - 40px); border: 0; border-radius: 6px; background: var(--card); color: var(--ink); width: min(720px, calc(100vw - 28px)); padding: 0; box-shadow: 0 5px 22px rgb(0 0 0 / .45); }
+.path { display: flex; } .path input { border-radius: 4px 0 0 4px !important; min-width: 0; } .path button { border: 1px solid var(--field-line); border-left: 0; border-radius: 0 4px 4px 0; padding: 0 11px; background: var(--card); flex: none; }
+.path button:hover { background: var(--hover); color: var(--accent); } .rowed > .path { flex: 1; min-width: 0; } .rowed > input + .path { flex: 1.7; }
+.rowed:has(> select) { flex-wrap: wrap; } .rowed > select:first-child { flex: 1 0 100%; }
+.tree { border: 1px solid var(--line); border-radius: 4px; height: min(46vh, 420px); overflow: auto; margin: 14px 0 12px; padding: 6px 0; }
+.tree ul { list-style: none; margin: 0; padding: 0; } .tree .node { display: flex; align-items: center; padding-left: calc(6px + var(--d) * 20px); }
+.tree .node:hover { background: var(--hover); } .tree .node.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.tree .twist { padding: 7px 5px; color: var(--soft); } .tree .twist .i { transition: transform .12s; } .tree .twist[aria-expanded=true] .i { transform: rotate(90deg); }
+.tree .name { flex: 1; min-width: 0; padding: 6px 8px 6px 2px; overflow-wrap: anywhere; } .tree .name .i { margin-right: 9px; color: var(--accent); }
+.tree .note { padding: 5px 12px 5px calc(38px + var(--d) * 20px); color: var(--soft); font-size: 13px; } .tree .note.bad { color: var(--red); }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px 15px 30px; border-bottom: 1px solid var(--line); font-size: 18px; }
+dialog .in { padding: 24px 30px; } dialog .in > p:first-child { margin-top: 0; }
+dialog footer { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 30px; border-top: 1px solid var(--line); }
+.f { display: grid; grid-template-columns: 150px 1fr; gap: 6px 20px; align-items: center; margin-bottom: 18px; } .f > span:first-child { font-weight: 700; text-align: right; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; margin: 0; max-height: 55vh; overflow: auto; }
+#toast { position: fixed; right: 20px; bottom: 20px; z-index: 30; background: var(--side); color: #fff; border-left: 5px solid var(--accent); padding: 12px 18px; border-radius: 4px; max-width: min(460px, calc(100vw - 40px)); overflow-wrap: anywhere; box-shadow: 0 3px 14px rgb(0 0 0 / .4); }
+
+@media (max-width: 900px) {
+  body { grid-template-columns: minmax(0, 1fr); }
+  #burger { display: block; } #brand { width: auto; padding: 0 16px 0 0; } #brand span { display: none; }
+  #side { position: fixed; inset: 60px auto 0 0; width: 210px; transform: translateX(-100%); visibility: hidden; } #side.open { transform: none; visibility: visible; box-shadow: 4px 0 20px rgb(0 0 0 / .5); }
+  #find { flex: 1; margin-right: 16px; } #find input { width: 100%; }
+  #body { padding: 12px; } .toolbar { padding: 0 4px; } .tb { width: 58px; } .sep { margin: 12px 2px; }
+  .row { grid-template-columns: 30px repeat(var(--n), minmax(0, 1fr)); } .row .t { grid-column: 2 / -1; } .row .cell:nth-child(3) { grid-column: 1 / span 2; }
+  .row.head .cell:nth-child(3) { grid-column: 1 / span 2; }
+  .wide { display: none; } td:first-child { min-width: 130px; }
+  .cell { grid-template-columns: 1fr auto; } .cell .bar { grid-column: 1 / -1; }
+  .posters { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+  .hero > div { padding: 18px; gap: 18px; } .hero .art { width: 96px; } .hero h1 { font-size: 26px; } .hero p { display: none; }
+  .season { flex-wrap: wrap; } .panes { grid-template-columns: 1fr; height: auto; } .pane { height: 62vh; }
+  .f { grid-template-columns: 1fr; } .f > span:first-child { text-align: left; } .f small { grid-column: 1; } dialog .in { padding: 18px; }
+  .selbar { padding: 10px 12px; } .selbar p { margin: 0; width: 100%; order: -1; }
+}
+</style>
+</head>
+<body class="start">
+<header id="top">
+  <button id="burger" type="button" aria-label="Menu"></button>
+  <a id="brand" href="#/series"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#fff"/><path d="M6 17h20l-3.4 6H9.4z" fill="#0b7d76"/><path d="M11 10h10v5H11z" fill="#d98200"/><path d="M7 26c2-1.6 4-1.6 6 0s4 1.6 6 0 4-1.6 6 0" fill="none" stroke="#0b7d76" stroke-width="1.8" stroke-linecap="round"/></svg><span>Freightarr</span></a>
+  <label id="find"><span id="findicon"></span><input type="text" id="q" placeholder="Search" aria-label="Search library"></label>
+  <button id="leave" type="button" title="Sign out" aria-label="Sign out"></button>
+</header>
+<nav id="side" aria-label="Main"></nav>
+<main id="page"></main>
+<dialog id="dialog"></dialog>
+<dialog id="picker"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+/* Icons: Lucide, ISC licence, https://lucide.dev */
+const ICONS = {"log-out": "<path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" /> <polyline points=\"16 17 21 12 16 7\" /> <line x1=\"21\" x2=\"9\" y1=\"12\" y2=\"12\" />", "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "arrow-down": "<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />", "arrow-down-up": "<path d=\"m3 16 4 4 4-4\" /> <path d=\"M7 20V4\" /> <path d=\"m21 8-4-4-4 4\" /> <path d=\"M17 4v16\" />", "arrow-right-left": "<path d=\"m16 3 4 4-4 4\" /> <path d=\"M20 7H4\" /> <path d=\"m8 21-4-4 4-4\" /> <path d=\"M4 17h16\" />", "arrow-up": "<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />", "bookmark": "<path d=\"m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "circle-alert": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\" /> <line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />", "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <polyline points=\"12 6 12 12 16 14\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "crop": "<path d=\"M6 2v14a2 2 0 0 0 2 2h14\" /> <path d=\"M18 22V8a2 2 0 0 0-2-2H2\" />", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />", "film": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M7 3v18\" /> <path d=\"M3 7.5h4\" /> <path d=\"M3 12h18\" /> <path d=\"M3 16.5h4\" /> <path d=\"M17 3v18\" /> <path d=\"M17 7.5h4\" /> <path d=\"M17 16.5h4\" />", "flask-conical": "<path d=\"M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2\" /> <path d=\"M8.5 2h7\" /> <path d=\"M7 16h10\" />", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />", "info": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"M12 16v-4\" /> <path d=\"M12 8h.01\" />", "laptop": "<path d=\"M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16\" />", "list-checks": "<path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" /> <path d=\"M13 6h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 18h8\" />", "list-filter": "<path d=\"M3 6h18\" /> <path d=\"M7 12h10\" /> <path d=\"M10 18h4\" />", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" /> <line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\" /> <line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\" />", "plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />", "rotate-cw": "<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\" /> <path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\" /> <path d=\"M7 3v4a1 1 0 0 0 1 1h7\" />", "scan-search": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"m16 16-1.9-1.9\" />", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /> <path d=\"m21 21-4.3-4.3\" />", "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />", "sliders-horizontal": "<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\" /> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\" /> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\" /> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\" /> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\" /> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\" /> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\" /> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\" /> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\" />", "trash-2": "<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />", "tv": "<rect width=\"20\" height=\"15\" x=\"2\" y=\"7\" rx=\"2\" ry=\"2\" /> <polyline points=\"17 2 12 7 7 2\" />", "undo-2": "<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />", "wand-sparkles": "<path d=\"m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72\" /> <path d=\"m14 7 3 3\" /> <path d=\"M5 6v4\" /> <path d=\"M19 14v4\" /> <path d=\"M10 2v2\" /> <path d=\"M7 8H3\" /> <path d=\"M21 16h-4\" /> <path d=\"M11 3H9\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />"};
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { return localStorage.getItem("freightarr." + k) ?? localStorage.getItem("ferryarr." + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("freightarr." + k, v); } catch {} } };
+const S = { apps: [], servers: [], jobs: [], libs: {}, lib: null, kind: null, route: [], health: 0,
+            view: store.get("view", "table"), sort: store.get("sort", "title"), show: "all", text: "",
+            selecting: false, sel: new Set(), selApp: null, last: null, panes: null };
+
+/* Build DOM nodes. Strings always become text, never HTML. */
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "style") for (const [a, b] of Object.entries(v)) e.style.setProperty(a, b);
+    else if (k in e) e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  if (tag === "button" && !props.type) e.type = "button";
+  e.append(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+const icon = n => { const t = document.createElement("template"); t.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`; return t.content.firstChild; };
+const btn = (text, onclick, cls = "", more = {}) => h("button", { className: "btn " + cls, onclick, ...more }, text);
+const icoBtn = (i, title, onclick, more = {}) => h("button", { className: "ico", title, "aria-label": title, onclick, ...more }, icon(i));
+const tag = (text, k, line) => h("span", { className: "tag" + (line ? " line" : ""), style: k ? { "--k": `var(--${k})` } : {} }, text);
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+const enc = encodeURIComponent;
+function bytes(n) {
+  if (n === null || n === undefined) return "unknown";
+  const u = ["B", "KiB", "MiB", "GiB", "TiB"]; let i = 0;
+  while (n >= 1024 && i < 4) { n /= 1024; i++; }
+  return `${n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)} ${u[i]}`;
+}
+const app = id => S.apps.find(a => a.id === id);
+const serverOf = id => id.split("/")[0];
+const label = a => S.apps.filter(x => x.kind === a.kind && x.server === a.server).length > 1 ? `${a.server} ${a.name}` : a.server;
+const KIND = { series: "sonarr", movies: "radarr" };
+const noun = () => S.kind === "sonarr" ? "series" : "movie";
+const nouns = n => S.kind === "sonarr" ? `${n} series` : plural(n, "movie");
+const cols = () => S.apps.filter(a => a.kind === S.kind);
+const base = () => S.kind === "sonarr" ? "#/series" : "#/movies";
+const profileName = (a, id) => a.profiles.find(p => p.id === id)?.name || "Unknown profile";
+const link = (a, id) => `${base()}/${enc(a.id)}/${id}`;
+
+let toastTimer;
+function toast(text) { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 6000); }
+async function api(path, body) {
+  let r;
+  try { r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Freightarr": "1" }, body: JSON.stringify(body) } : {}); }
+  catch { throw new Error("Freightarr is not running or can’t be reached."); }
+  const data = await r.json().catch(() => null);
+  if (r.status === 401 && path !== "/api/sign-in") { signInPage(); throw new Error("Sign in first."); }
+  if (!r.ok) throw new Error(data?.error || `Freightarr answered with HTTP ${r.status}.`);
+  return data;
+}
+/* ------------------------------------------------ signing in */
+async function signInPage() {
+  if ($("login")) return;
+  document.querySelectorAll("dialog[open]").forEach(d => d.close());
+  document.body.className = "guest"; document.title = "Sign in - Freightarr";
+  const { default_login } = await fetch("/api/session").then(r => r.json()).catch(() => ({}));
+  if ($("login")) return;
+  const name = h("input", { type: "text", name: "username", autocomplete: "username", autocapitalize: "none", spellcheck: false, required: true }),
+    password = h("input", { type: "password", name: "password", autocomplete: "current-password", required: true }), stay = h("input", { type: "checkbox", name: "stay" }),
+    err = h("div", { className: "alert", role: "alert", hidden: true }), go = h("button", { type: "submit", className: "btn main" }, "Sign in");
+  const send = async e => {
+    e.preventDefault(); go.disabled = true; err.hidden = true;
+    try { await api("/api/sign-in", { username: name.value, password: password.value, stay: stay.checked }); location.reload(); }
+    catch (x) { err.textContent = x.message; err.hidden = false; go.disabled = false; password.select(); }
+  };
+  document.body.append(h("main", { id: "login" }, h("form", { onsubmit: send }, h("div", { className: "mast" }, $("brand").querySelector("svg").cloneNode(true), "Freightarr"),
+    h("div", { className: "in" }, err, h("label", {}, "Username", name), h("label", {}, "Password", password), h("label", { className: "stay" }, stay, " Stay signed in for 30 days"), go,
+      default_login ? h("p", { className: "soft" }, "First time here? The username and password are both freightarr.") : null))));
+  name.focus();
+}
+const act = fn => async ev => {
+  const b = ev?.currentTarget; if (b) b.disabled = true;
+  try { await fn(); } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
+};
+
+/* ------------------------------------------------ frame */
+const active = j => j.state !== "done";
+function side() {
+  const [a, b] = S.route, q = S.jobs.filter(active).length;
+  const item = (href, i, text, on, badge, ok) => h("a", { href, "aria-current": on ? "page" : null }, i && icon(i), text, badge ? h("span", { className: "badge" + (ok ? " ok" : "") }, badge) : null);
+  const sub = (...x) => { const e = item(...x); e.classList.add("sub"); return e; };
+  const group = (key, ...kids) => h("div", { className: "group" + (a === key ? " on" : "") }, kids);
+  $("side").replaceChildren(
+    group("series", item("#/series", "tv", "Series", a === "series" && b !== "add"), a === "series" && sub("#/series/add", null, "Add New", b === "add")),
+    group("movies", item("#/movies", "film", "Movies", a === "movies" && b !== "add"), a === "movies" && sub("#/movies/add", null, "Add New", b === "add")),
+    group("files", item("#/files", "folder", "Files", a === "files")),
+    group("activity", item("#/activity/queue", "clock", "Activity", false, a !== "activity" && q, true),
+      a === "activity" && [sub("#/activity/queue", null, "Queue", b === "queue", q, true), sub("#/activity/history", null, "History", b === "history")]),
+    group("rules", item("#/rules/list", "wand-sparkles", "Rules", false), a === "rules" && [sub("#/rules/list", null, "All Rules", b === "list"), sub("#/rules/bars", null, "Black Bars", b === "bars")]),
+    group("settings", item("#/settings/servers", "settings", "Settings", false, a !== "settings" && S.default_login && "!"), a === "settings" && Object.entries(SETTINGS).map(([k, v]) => sub("#/settings/" + k, null, v, b === k, k === "general" && S.default_login && "!"))),
+    group("system", item("#/system", "laptop", "System", a === "system", S.health || S.apps.filter(x => x.error).length)));
+}
+function tb(i, text, onclick, more = {}) { const { on, ...rest } = more; return h("button", { className: "tb" + (on ? " on" : ""), onclick, ...rest }, icon(i), text); }
+const sep = () => h("span", { className: "sep" });
+function menu(i, text, options, current, onpick) {
+  const m = h("div", { className: "menu" }, tb(i, text, () => {
+    const was = m.children[1]; closeMenus(); if (was) return;
+    m.append(h("div", {}, options.map(([v, t]) => h("button", { onclick: () => { closeMenus(); onpick(v); } }, t, v === current() && icon("check")))));
+  }));
+  return m;
+}
+const closeMenus = () => document.querySelectorAll(".menu > div").forEach(x => x.remove());
+document.addEventListener("click", e => { if (!e.target.closest(".menu")) closeMenus(); if (!e.target.closest("#side, #burger")) $("side").classList.remove("open"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenus(); });
+
+function frame(left, right, body, cls = "") {
+  $("page").replaceChildren(h("div", { className: "toolbar" }, h("div", {}, left), h("div", {}, right)), h("div", { id: "body", className: cls }, body), h("div", { id: "foot" }));
+}
+const loading = text => h("div", { className: "empty" }, h("p", {}, text));
+const alertBox = text => h("div", { className: "alert", role: "alert" }, text);
+
+function route() {
+  const r = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (!["series", "movies", "files", "activity", "rules", "settings", "system"].includes(r[0])) return location.replace(S.servers.length ? "#/series" : "#/settings/servers");
+  if (r[0] === "settings" && !SETTINGS[r[1]]) r[1] = "servers";
+  if (r[0] === "activity" && !["queue", "history"].includes(r[1])) r[1] = "queue";
+  if (r[0] === "rules" && r[1] !== "bars") r[1] = "list";
+  const same = S.route[0] === r[0];
+  S.route = r; if (!same) { S.show = "all"; S.text = ""; $("q").value = ""; }
+  S.kind = KIND[r[0]] || null; S.lib = S.libs[S.kind] || null; S.selecting = false; clearSel();
+  $("side").classList.remove("open"); side();
+  document.title = { series: "Series", movies: "Movies", files: "Files", activity: r[1] === "history" ? "History" : "Queue", rules: r[1] === "bars" ? "Black Bars" : "Rules", settings: "Settings", system: "System" }[r[0]] + " - Freightarr";
+  if (r[0] === "files") return filesPage();
+  if (r[0] === "activity") return jobsPage();
+  if (r[0] === "rules") return r[1] === "bars" ? barsPage() : rulesPage();
+  if (r[0] === "settings") return settingsPage(r[1]);
+  if (r[0] === "system") return systemPage();
+  if (r[1] === "add") return addPage();
+  if (r[1]) return detailPage(r[1], +r[2]);
+  libraryPage();
+}
+$("q").addEventListener("input", e => {
+  S.text = e.target.value;
+  if (S.kind && !S.route[1]) return drawRows();
+  const text = S.text; if (!S.kind) { S.route = ["series"]; }
+  location.hash = S.kind ? base() : "#/series"; S.text = text;
+});
+
+/* ------------------------------------------------ library */
+async function getLibrary(force) {
+  const kind = S.kind;
+  let lib = force ? null : S.libs[kind];
+  if (!lib) { lib = await api("/api/library?kind=" + kind); S.libs[kind] = lib; }
+  if (S.kind === kind) S.lib = lib;
+  return S.kind === kind;
+}
+async function libraryPage() {
+  if (!cols().length) return frame([], [], h("div", { className: "empty" }, h("p", {}, `No ${S.kind === "sonarr" ? "Sonarr" : "Radarr"} is set up yet.`), h("a", { href: S.servers.length ? "#/settings/clients" : "#/settings/servers" }, S.servers.length ? "Add a client" : "Add your first server")));
+  const several = cols().length > 1, setShow = v => { S.show = v; drawRows(); };
+  frame(
+    [tb("refresh-cw", "Update All", act(async () => {
+      for (const a of cols()) { const ids = S.lib.titles.filter(r => r.on[a.id]).map(r => r.on[a.id].id); if (ids.length) await api("/api/edit", { app: a.id, ids, action: "refresh" }); }
+      toast("Refreshing every title from disk and metadata.");
+    })), tb("rotate-cw", "Reload List", act(reload)), sep(),
+     tb("list-checks", S.selecting ? "Stop Selecting" : `Select ${S.kind === "sonarr" ? "Series" : "Movies"}`, () => { S.selecting = !S.selecting; clearSel(); libraryPage(); }, { on: S.selecting, id: "selbtn" })],
+    [menu("eye", "View", [["table", "Table"], ["posters", "Posters"]], () => S.view, v => { S.view = v; store.set("view", v); drawRows(); }),
+     menu("arrow-down-up", "Sort", [["title", "Title"], ["size", "Size on disk"], ["year", "Year"], ["added", "Date added"]], () => S.sort, v => { S.sort = v; store.set("sort", v); drawRows(); }),
+     menu("list-filter", "Filter", [["all", "All"], ["monitored", "Monitored only"], ["unmonitored", "Unmonitored only"], ["missing", "Missing files"],
+       ...(several ? [...cols().map(a => [a.id, `Only on ${label(a)}`]), ["both", "On more than one server"]] : [])], () => S.show, setShow)],
+    S.libs[S.kind] ? "" : loading("Loading library…"));
+  try { if (await getLibrary()) drawRows(); } catch (e) { $("body").replaceChildren(alertBox(e.message)); }
+}
+async function reload() { const at = $("body")?.scrollTop; if (await getLibrary(true) && !S.route[1]) { drawRows(); $("body").scrollTop = at; } }
+const sizeOf = r => Object.values(r.on).reduce((s, x) => s + x.size, 0);
+function shown() {
+  const t = S.text.trim().toLowerCase();
+  const rows = S.lib.titles.filter(r => {
+    if (t && !`${r.title} ${r.year}`.toLowerCase().includes(t)) return false;
+    const on = Object.entries(r.on);
+    switch (S.show) {
+      case "all": return true;
+      case "both": return on.length > 1;
+      case "monitored": return on.some(([, x]) => x.monitored);
+      case "unmonitored": return on.some(([, x]) => !x.monitored);
+      case "missing": return on.some(([, x]) => x.files < x.wanted);
+      default: return on.length === 1 && on[0][0] === S.show;
+    }
+  });
+  const added = r => Object.values(r.on).map(x => x.added).sort().at(-1) || "";
+  if (S.sort === "size") rows.sort((a, b) => sizeOf(b) - sizeOf(a));
+  if (S.sort === "year") rows.sort((a, b) => (b.year || 0) - (a.year || 0));
+  if (S.sort === "added") rows.sort((a, b) => added(b) < added(a) ? -1 : 1);
+  return rows;
+}
+/* blue: complete and continuing, green: complete and ended, red: missing, orange: missing but unmonitored */
+const colourOf = x => x.files >= x.wanted && (x.files || !x.wanted) ? (S.kind === "radarr" || x.status === "ended" ? "green" : "blue") : x.monitored ? "red" : "orange";
+const share = x => x.wanted ? Math.min(100, 100 * x.files / x.wanted) : x.files ? 100 : 0;
+function bar(pct, k, text) {
+  return h("div", { className: "bar", style: { "--k": `var(--${k})`, "--w": pct + "%" } }, h("i", { style: { width: pct + "%" } }),
+    text ? [h("span", {}, text), h("span", { className: "over", "aria-hidden": "true" }, text)] : null);
+}
+const countText = x => S.kind === "sonarr" ? `${x.files} / ${x.wanted}` : x.files ? "Downloaded" : "Missing";
+function pickable(r, a, n, cls, ...kids) {
+  const x = r.on[a.id];
+  return h("button", { className: cls + " pick", title: `${r.title} on ${label(a)}: ${x.path}`, "data-app": a.id, "data-id": x.id, "aria-pressed": S.selecting ? "false" : null,
+    onclick: e => S.selecting ? pick(a.id, x.id, n, e.shiftKey) : location.hash = link(a, x.id) }, kids);
+}
+const firstApp = r => cols().find(a => r.on[a.id]);
+function art(src, title, extra) {
+  return [h("b", {}, title), src && h("img", { src, alt: "", loading: "lazy", onerror: e => e.target.remove() }), extra];
+}
+const posterUrl = (a, id) => `/image?type=poster&app=${enc(a.id)}&id=${id}`;
+
+function drawRows() {
+  const box = $("body"); if (!box || !S.lib) return;
+  const rows = shown(), c = cols(), table = S.view === "table";
+  const open = r => { const a = firstApp(r); return link(a, r.on[a.id].id); };
+  let list;
+  if (!rows.length) list = h("div", { className: "empty" }, h("p", {}, S.lib.titles.length ? "Nothing matches this filter." : `No ${S.kind === "sonarr" ? "series" : "movies"} yet.`), S.lib.titles.length ? null : h("a", { href: base() + "/add" }, `Add your first ${noun()}`));
+  else if (table) list = h("div", { style: { "--n": c.length } },
+    h("div", { className: "row head" }, h("span"), h("span", { className: "t" }, S.kind === "sonarr" ? "Series Title" : "Movie Title"),
+      c.map(a => h("div", { className: "cell" }, h("span", {}, label(a)), h("span", { className: "wide" }, "Quality"), h("span", { className: "z wide" }, "Size")))),
+    rows.map((r, n) => h("div", { className: "row" }, icoMon(r), h("a", { className: "t", href: open(r) }, r.title, r.year && !r.title.endsWith(`(${r.year})`) ? h("span", { className: "soft" }, ` (${r.year})`) : null),
+      c.map(a => { const x = r.on[a.id]; return x ? pickable(r, a, n, "cell", bar(share(x), colourOf(x), countText(x)), h("span", { className: "q" }, profileName(a, x.profile)), h("span", { className: "z" }, x.size ? bytes(x.size) : "")) : h("div", { className: "cell" }); }))));
+  else list = h("div", { className: "posters" }, rows.map((r, n) => {
+    const a = firstApp(r), ended = S.kind === "sonarr" && r.on[a.id].status === "ended";
+    return h("div", { className: "poster" },
+      h("a", { className: "art", href: open(r), onclick: e => { if (S.selecting) { e.preventDefault(); const t = r.on[S.selApp] ? app(S.selApp) : a; pick(t.id, r.on[t.id].id, n, e.shiftKey); } } },
+        art(posterUrl(a, r.on[a.id].id), r.title, ended && h("span", { className: "end", title: "Ended" }))),
+      h("div", { className: "cap" }, h("div", { className: "n", title: r.title }, r.title),
+        c.filter(a => r.on[a.id]).map(a => { const x = r.on[a.id]; return pickable(r, a, n, "strip", h("span", {}, label(a)), h("span", {}, S.kind === "sonarr" ? `${x.files}/${x.wanted}` : bytes(x.size)), bar(share(x), colourOf(x))); })));
+  }));
+  box.className = (S.selecting ? "selecting " : "") + (S.sort === "title" && rows.length > 30 ? "jumpy" : "");
+  box.replaceChildren(...S.lib.errors.map(alertBox), list, rows.length ? legend(rows) : "");
+  document.querySelector(".jump")?.remove();
+  if (box.classList.contains("jumpy")) {
+    const first = {}; rows.forEach((r, n) => { const l = /^[a-z]/i.test(r.sort) ? r.sort[0].toUpperCase() : "#"; first[l] ??= n; });
+    $("page").append(h("div", { className: "jump" }, Object.entries(first).sort((a, b) => a[1] - b[1]).map(([l, n]) => h("button", { onclick: () => list.children[table ? n + 1 : n].scrollIntoView({ block: table ? "center" : "start" }) }, l))));
+  }
+  paintSel();
+}
+const icoMon = r => { const on = Object.values(r.on).some(x => x.monitored), i = icon("bookmark"); if (on) i.style.fill = "currentColor"; return h("span", { title: on ? "Monitored" : "Unmonitored", className: on ? "" : "soft" }, i); };
+function legend(rows) {
+  const key = (k, t) => h("div", {}, h("i", { style: { "--k": `var(--${k})` } }), t), tv = S.kind === "sonarr";
+  return h("div", { className: "legend" }, h("div", {}, tv ? [key("blue", "Continuing (all episodes downloaded)"), key("green", "Ended (all episodes downloaded)"), key("red", "Missing episodes (monitored)"), key("orange", "Missing episodes (unmonitored)")] : [key("green", "Downloaded"), key("red", "Missing (monitored)"), key("orange", "Missing (unmonitored)")]),
+    cols().map(a => { const on = rows.map(r => r.on[a.id]).filter(Boolean); return h("dl", {}, h("dt", {}, label(a)), h("dd", {}, nouns(on.length)), h("dt", {}, "Files"), h("dd", {}, on.reduce((s, x) => s + x.files, 0)), h("dt", {}, "Total size"), h("dd", {}, bytes(on.reduce((s, x) => s + x.size, 0)))); }));
+}
+
+/* -- selecting */
+function clearSel() { S.sel.clear(); S.selApp = null; S.last = null; }
+function pick(appId, id, n, range) {
+  if (S.selApp !== appId) { S.sel.clear(); S.selApp = appId; S.last = null; }
+  if (range && S.last !== null) { const [a, b] = [S.last, n].sort((x, y) => x - y); shown().slice(a, b + 1).forEach(r => r.on[appId] && S.sel.add(r.on[appId].id)); }
+  else S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
+  S.last = n; paintSel();
+}
+function paintSel() {
+  const foot = $("foot"); if (!foot) return;
+  if (!S.selecting) return foot.replaceChildren();
+  const alive = new Set(S.lib.titles.map(r => r.on[S.selApp]?.id));
+  for (const i of S.sel) if (!alive.has(i)) S.sel.delete(i);
+  document.querySelectorAll(".pick").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.app === S.selApp && S.sel.has(+b.dataset.id))));
+  const all = cols().map(a => btn(`Select all on ${label(a)}`, () => { S.selApp = a.id; S.sel = new Set(shown().filter(r => r.on[a.id]).map(r => r.on[a.id].id)); paintSel(); }));
+  if (!S.sel.size) return foot.replaceChildren(h("div", { className: "selbar" }, all, h("p", {}, `Click a title under the server you want`)));
+  const a = app(S.selApp), rows = S.lib.titles.filter(r => S.sel.has(r.on[a.id]?.id));
+  foot.replaceChildren(h("div", { className: "selbar" }, actions(a, rows, async () => { await reload(); }), btn("Clear", () => { clearSel(); paintSel(); }),
+    h("p", {}, `${nouns(rows.length)} on ${label(a)}, ${bytes(rows.reduce((s, r) => s + r.on[a.id].size, 0))}`)));
+}
+const ids = (a, rows) => rows.map(r => r.on[a.id].id);
+const edit = (a, rows, action, done, then, more = {}) => act(async () => { await api("/api/edit", { app: a.id, ids: ids(a, rows), action, ...more }); toast(done); await then(); });
+function actions(a, rows, then) {
+  const others = cols().filter(x => x.id !== a.id);
+  return [others.map(o => btn(`Move to ${label(o)}`, () => transferDialog(a, o, "move", rows), "main")), others.map(o => btn(`Copy to ${label(o)}`, () => transferDialog(a, o, "copy", rows))),
+    btn("Monitor", edit(a, rows, "monitor", "Monitoring.", then)), btn("Unmonitor", edit(a, rows, "unmonitor", "No longer monitoring.", then)),
+    btn("Search", edit(a, rows, "search", "Search started.", then)), btn("Quality Profile", () => qualityDialog(a, rows, then)), btn("Delete", () => deleteDialog(a, rows, then), "danger")];
+}
+
+/* ------------------------------------------------ detail page */
+async function detailPage(appId, id) {
+  const a = app(appId); if (!a) return location.replace(base());
+  const here = S.route.join("/"), kind = S.kind;
+  frame([], [], loading("Loading…"));
+  let t;
+  try { [t] = await Promise.all([api(`/api/title?app=${enc(appId)}&id=${id}`), getLibrary()]); }
+  catch (e) { if (S.route.join("/") === here) $("body").replaceChildren(alertBox(e.message)); return; }
+  if (S.route.join("/") !== here) return;
+  const row = S.lib.titles.find(r => r.on[appId]?.id === id) || { title: t.title, on: { [appId]: t } }, rows = [row];
+  const again = async () => { await getLibrary(true); if (S.route.join("/") === here) await detailPage(appId, id); };
+  const gone = async () => { await getLibrary(true); location.hash = base(); };
+  const others = cols().filter(x => x.id !== a.id), also = others.filter(o => row.on[o.id]);
+  const mon = icon("bookmark"); if (t.monitored) mon.style.fill = "currentColor";
+  const season = (s, extra, done) => act(async () => { await api("/api/edit", { app: a.id, ids: [id], season: s.number, ...extra }); if (done) toast(done); else await again(); });
+  frame([tb("refresh-cw", "Refresh & Scan", edit(a, rows, "refresh", "Refreshing.", async () => {})), tb("search", "Search Monitored", edit(a, rows, "search", "Search started.", async () => {})), sep(),
+      others.map(o => tb("arrow-right-left", `Move to ${label(o)}`, () => transferDialog(a, o, "move", rows))), others.map(o => tb("copy", `Copy to ${label(o)}`, () => transferDialog(a, o, "copy", rows)))],
+    [tb("sliders-horizontal", "Quality", () => qualityDialog(a, rows, again)), tb("trash-2", "Delete", () => deleteDialog(a, rows, gone))],
+    [h("div", { className: "hero", style: { "background-image": `url("/image?type=fanart&app=${enc(appId)}&id=${id}")` } }, h("div", {},
+      h("div", { className: "art" }, art(posterUrl(a, id), t.title)),
+      h("div", { className: "grow" },
+        h("h1", {}, h("button", { title: t.monitored ? "Monitored, click to unmonitor" : "Unmonitored, click to monitor", "aria-label": t.monitored ? "Unmonitor" : "Monitor", style: { "font-size": ".7em", "margin-right": ".35em" }, onclick: edit(a, rows, t.monitored ? "unmonitor" : "monitor", t.monitored ? "No longer monitoring." : "Monitoring.", again) }, mon), t.title),
+        h("div", { className: "facts" }, [t.certification, t.year, t.runtime ? plural(t.runtime, "minute") : null, t.genres.slice(0, 3).join(", ")].filter(Boolean).map(x => h("span", {}, x))),
+        tag(label(a), "purple"), tag(t.path, null, true), tag(bytes(t.size), null, true), tag(profileName(a, t.profile), null, true), t.status ? tag(t.status[0].toUpperCase() + t.status.slice(1).replace(/([A-Z])/g, " $1").toLowerCase(), null, true) : null, t.by ? tag(t.by, null, true) : null,
+        also.length ? h("div", {}, "Also on ", also.map((o, n) => [n ? ", " : "", h("a", { href: link(o, row.on[o.id].id) }, label(o))])) : null,
+        h("p", {}, t.overview)))),
+     h("div", { className: "pad" }, kind === "sonarr"
+       ? t.seasons.map(s => { const m = icon("bookmark"); if (s.monitored) m.style.fill = "currentColor"; const x = { ...s, status: t.status };
+           return h("div", { className: "season" }, h("button", { className: "ico", title: s.monitored ? "Unmonitor season" : "Monitor season", "aria-label": s.monitored ? "Unmonitor season" : "Monitor season", onclick: season(s, { action: "season", monitored: !s.monitored }) }, m),
+             h("h2", {}, s.number ? `Season ${s.number}` : "Specials"), h("div", { style: { width: "110px" } }, bar(share(x), colourOf(x), `${s.files} / ${s.wanted}`)), h("span", { className: "soft grow" }, s.size ? bytes(s.size) : ""),
+             icoBtn("search", "Search for monitored episodes", season(s, { action: "season-search" }, "Search started."))); })
+       : [h("h2", { className: "sect" }, "Files"), t.file ? h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["Relative Path", "Size", "Quality"].map(x => h("th", {}, x)))), h("tbody", {}, h("tr", {}, h("td", {}, t.file), h("td", { className: "num" }, bytes(t.size)), h("td", {}, tag(t.quality || "Unknown")))))) : h("p", { className: "soft" }, "No file yet.")])], "flush");
+}
+
+/* ------------------------------------------------ modals */
+function modal(title, body, confirm, onconfirm, cls = "main", extra = {}) {
+  const d = $("dialog"), err = h("div", { className: "alert", role: "alert", hidden: true });
+  const ok = confirm ? btn(confirm, async () => { ok.disabled = true; err.hidden = true; try { await onconfirm(); d.close(); } catch (e) { err.textContent = e.message; err.hidden = false; ok.disabled = false; } }, cls) : null;
+  d.replaceChildren(h("header", {}, title, icoBtn("x", "Close", () => d.close())), h("div", { className: "in" }, err, body), h("footer", {}, extra.left, extra.left && h("span", { className: "grow" }), extra.test, btn(confirm ? "Cancel" : "Close", () => d.close()), ok || ""));
+  if (d.open) d.close();
+  d.showModal(); return ok;
+}
+const field = (text, input) => h("label", { className: "f" }, h("span", {}, text), h("span", {}, input));
+const rootSelect = a => h("select", {}, a.roots.map(r => h("option", { value: r.path }, `${r.path} (${bytes(r.free)} free)`)));
+const profileSelect = (a, name) => h("select", {}, a.profiles.map(p => h("option", { value: p.id, selected: p.name === name }, p.name)));
+const methodSelect = (value, more = {}) => h("select", { "aria-label": "Transfer method", ...more }, Object.entries(S.methods).map(([k, m]) => h("option", { value: k, selected: k === (value || S.method) }, m.name)));
+const names = rows => rows.slice(0, 8).map(r => r.title).join(", ") + (rows.length > 8 ? ` and ${rows.length - 8} more` : "");
+const total = (a, rows) => bytes(rows.reduce((s, r) => s + r.on[a.id].size, 0));
+
+function transferDialog(a, b, mode, rows) {
+  if (!b.roots.length || !b.profiles.length) return toast(b.error || `${b.id} has no root folder or quality profile yet.`);
+  const used = new Set(rows.map(r => profileName(a, r.on[a.id].profile))), root = rootSelect(b), profile = profileSelect(b, used.size === 1 ? [...used][0] : null);
+  const method = methodSelect(), dup = rows.filter(r => r.on[b.id]?.files).length, verb = mode === "move" ? "Move" : "Copy", one = rows.length === 1;
+  modal(`${verb} to ${label(b)}`, [h("p", {}, `${names(rows)}. ${total(a, rows)} in total.`), field("Root Folder", root), field("Quality Profile", profile), field("Transfer Method", method),
+    h("p", { className: "soft" }, mode === "move" ? `${one ? "It leaves" : "Each one leaves"} ${label(a)} only after the checksums match and ${label(b)} has imported every file.` : `${one ? "It stays" : "They stay"} on ${label(a)} as well.`),
+    dup ? h("p", { className: "bad" }, `${nouns(dup)} already ${dup === 1 || S.kind === "sonarr" && dup === 1 ? "has" : "have"} files on ${label(b)} and will stop in the queue for you to review.`) : null], verb, async () => {
+    await api("/api/transfer", { from: a.id, to: b.id, ids: ids(a, rows), mode, method: method.value, root: root.value, profile: profile.value });
+    S.libs = {}; await poll(); location.hash = "#/activity/queue";
+  });
+}
+function qualityDialog(a, rows, then) {
+  const p = profileSelect(a, profileName(a, rows[0].on[a.id].profile));
+  modal("Change Quality Profile", [h("p", {}, names(rows)), field("Quality Profile", p)], "Save", async () => { await api("/api/edit", { app: a.id, ids: ids(a, rows), action: "profile", profile: p.value }); toast("Saved."); await then(); });
+}
+function deleteDialog(a, rows, then) {
+  const box = h("input", { type: "checkbox", onchange: () => ok.textContent = box.checked ? "Delete With Files" : "Delete" });
+  const ok = modal(`Delete from ${label(a)}`, [h("p", {}, names(rows)), field("Delete Files", [box, ` Also delete ${total(a, rows)} from disk`])], "Delete", async () => {
+    await api("/api/edit", { app: a.id, ids: ids(a, rows), action: "delete", files: box.checked }); toast("Deleted."); await then();
+  }, "danger");
+}
+
+/* ------------------------------------------------ add new */
+function addPage() {
+  const list = cols(); if (!list.length) return libraryPage();
+  const where = h("select", { style: { width: "auto" }, "aria-label": "Server", onchange: () => term.value && find() }, [list.length > 1 && h("option", { value: "auto" }, "Choose the server for me"), list.map(a => h("option", { value: a.id }, `Add to ${label(a)}`))].flat().filter(Boolean));
+  const term = h("input", { type: "text", value: S.addTerm || "", placeholder: S.kind === "sonarr" ? "Series title, or tvdb:12345" : "Movie title, or tmdb:12345", "aria-label": "Search for a title", onkeydown: e => e.key === "Enter" && find() });
+  const out = h("div");
+  const find = async () => {
+    const t = term.value.trim(); if (!t) return; const auto = where.value === "auto", a = auto ? null : app(where.value);
+    out.replaceChildren(loading("Searching…"));
+    try {
+      const found = await api(`/api/lookup?app=${enc(auto ? "auto:" + S.kind : a.id)}&term=${enc(t)}`);
+      out.replaceChildren(...found.map(r => h("button", { className: "found", disabled: r.have, onclick: () => auto ? confirmAuto(r) : confirm_(a, r) }, h("div", { className: "art" }, art(r.poster, r.title)),
+        h("div", {}, h("h2", {}, r.title, " ", h("span", { className: "soft" }, r.year ? `(${r.year})` : "")), r.on.map(id => [tag(`Already on ${label(app(id))}`, "green"), " "]), " ", r.by ? tag(r.by, null, true) : null, " ", r.status ? tag(r.status, null, true) : null, h("p", {}, r.overview)))));
+      if (!found.length) out.replaceChildren(h("div", { className: "empty" }, h("p", {}, `Nothing found for “${t}”.`), "Try a shorter title or an ID."));
+    } catch (e) { out.replaceChildren(alertBox(e.message)); }
+  };
+  const confirmAuto = r => {
+    const all = [...new Set(list.flatMap(a => a.profiles.map(p => p.name)))], last = store.get("profile." + S.kind, all[0]);
+    const profile = choice(all.map(n => [n, n]), last), now = checkbox(false), out = h("div"); let goal = null, turn = 0;
+    const pickServer = async () => {
+      const mine = ++turn; goal = null; ok.disabled = true; out.replaceChildren(h("span", { className: "soft" }, "Choosing…"));
+      try {
+        const g = await api("/api/place", { kind: S.kind, profile: profile.value, year: r.year, genres: r.genres });
+        if (mine !== turn) return; goal = g; ok.disabled = false;
+        out.replaceChildren(h("b", {}, label(app(g.app))), ` ${g.root} (${bytes(g.free)} free)`, h("div", { className: "soft" }, g.why));
+      } catch (e) { if (mine === turn) out.replaceChildren(h("span", { className: "bad" }, e.message)); }
+    };
+    const ok = modal(`${r.title}${r.year ? ` (${r.year})` : ""}`, [field("Quality Profile", profile), h("div", { className: "f" }, h("span", {}, "Goes To"), out), field("Search", [now, " Start searching for downloads now"])], `Add ${S.kind === "sonarr" ? "Series" : "Movie"}`, async () => {
+      await api("/api/add", { app: goal.app, ref: r.ref, root: goal.root, profile: goal.profile, search: now.checked });
+      store.set("profile." + S.kind, profile.value); delete S.libs[S.kind]; toast(`Added ${r.title} to ${label(app(goal.app))}.`); find();
+    });
+    profile.onchange = pickServer; pickServer();
+  };
+  const confirm_ = (a, r) => {
+    const root = rootSelect(a), profile = profileSelect(a), now = h("input", { type: "checkbox" });
+    modal(`${r.title}${r.year ? ` (${r.year})` : ""}`, [field("Server", label(a)), field("Root Folder", root), field("Quality Profile", profile), field("Search", [now, " Start searching for downloads now"])], `Add ${S.kind === "sonarr" ? "Series" : "Movie"}`, async () => {
+      await api("/api/add", { app: a.id, ref: r.ref, root: root.value, profile: profile.value, search: now.checked }); delete S.libs[S.kind]; toast(`Added ${r.title} to ${label(a)}.`); find();
+    });
+  };
+  frame([], [], [h("div", { style: { "margin-bottom": "14px" } }, where), h("div", { className: "big" }, term, btn(icon("search"), find, "main", { "aria-label": "Search" })), out]);
+  term.focus();
+}
+
+/* ------------------------------------------------ files */
+function filesPage() {
+  const usable = S.servers.filter(s => s.browse.length);
+  if (!usable.length) return frame([], [], h("div", { className: "empty" }, h("p", {}, "No folders to browse yet."), h("a", { href: "#/settings/servers" }, "Add folders to a server")));
+  S.panes ||= [0, 1].map(i => { const s = usable[i % usable.length]; return { server: s.name, path: s.browse[0], items: [], sel: new Set(), error: "" }; });
+  frame([tb("refresh-cw", "Refresh", () => { openDir(0); openDir(1); })], [h("label", { style: { display: "flex", "align-items": "center", gap: "10px" } }, h("span", {}, "Method"), methodSelect(S.fileMethod, { style: { color: "var(--ink)" }, onchange: e => S.fileMethod = e.target.value }))], h("div", { className: "panes" }, h("section", { id: "p0" }), h("section", { id: "p1" })));
+  openDir(0); openDir(1);
+}
+async function openDir(i, path) {
+  const p = S.panes[i]; if (path) p.path = path;
+  p.sel.clear(); p.error = ""; p.items = null; panes();
+  const want = p.server + p.path;
+  try { const items = await api(`/api/browse?server=${enc(p.server)}&path=${enc(p.path)}`); if (p.server + p.path !== want) return; p.items = items; }
+  catch (e) { p.items = []; p.error = e.message; }
+  panes();
+}
+const panes = () => { drawPane(0); drawPane(1); };
+function drawPane(i) {
+  const p = S.panes[i], q = S.panes[1 - i], box = $("p" + i); if (!box) return;
+  const roots = S.servers.find(s => s.name === p.server).browse;
+  const root = roots.filter(r => p.path === r || p.path.startsWith(r + "/")).sort((a, b) => a.length - b.length)[0] || roots[0];
+  const parts = p.path.slice(root.length).split("/").filter(Boolean), chosen = [...p.sel];
+  const go = async mode => { await api("/api/transfer-files", { from: p.server, to: q.server, paths: chosen.map(n => p.path + "/" + n), dest: q.path, mode, method: S.fileMethod }); await poll(); location.hash = "#/activity/queue"; };
+  const ask = () => modal(`Move to ${q.server}`, [h("p", {}, chosen.slice(0, 8).join(", ") + (chosen.length > 8 ? ` and ${chosen.length - 8} more` : "")), h("p", {}, `Into ${q.path}`),
+    h("p", { className: "soft" }, "The originals are deleted once the checksums match. Sonarr and Radarr are not told about it.")], "Move", () => go("move"));
+  const at = box.querySelector("ul")?.scrollTop || 0;
+  box.className = "pane";
+  box.replaceChildren(
+    h("header", {}, h("select", { "aria-label": "Server", onchange: e => { p.server = e.target.value; openDir(i, S.servers.find(s => s.name === p.server).browse[0]); } }, S.servers.filter(s => s.browse.length).map(s => h("option", { selected: s.name === p.server }, s.name))),
+      roots.length > 1 ? h("select", { "aria-label": "Folder", onchange: e => openDir(i, e.target.value) }, roots.map(r => h("option", { selected: r === root }, r))) : null),
+    h("div", { className: "crumbs" }, h("button", { onclick: () => openDir(i, root) }, root), parts.map((x, n) => [" / ", h("button", { onclick: () => openDir(i, root + "/" + parts.slice(0, n + 1).join("/")) }, x)])),
+    p.error ? alertBox(p.error) : "",
+    h("ul", {}, p.items === null ? h("li", { className: "soft" }, "Loading…") : !p.items.length && !p.error ? h("li", { className: "soft" }, "This folder is empty.") : p.items.map(f => h("li", {},
+      h("input", { type: "checkbox", "aria-label": `Select ${f.name}`, checked: p.sel.has(f.name), onchange: e => { e.target.checked ? p.sel.add(f.name) : p.sel.delete(f.name); panes(); } }),
+      h("span", { className: "soft" }, icon(f.dir ? "folder" : "file")), h("span", { className: "n" }, f.dir ? h("button", { onclick: () => openDir(i, p.path + "/" + f.name) }, f.name) : f.name), h("span", { className: "soft num" }, f.dir ? "" : bytes(f.size))))),
+    h("footer", {}, btn(`Move to ${q.server}`, ask, "main", { disabled: !chosen.length }), btn(`Copy to ${q.server}`, act(() => go("copy")), "", { disabled: !chosen.length }), h("span", { className: "soft" }, chosen.length ? `${chosen.length} selected, into ${q.path}` : "Select files or folders")));
+  box.querySelector("ul").scrollTop = at;
+}
+
+/* ------------------------------------------------ activity */
+const when = t => { const d = new Date(t * 1000); return d.toLocaleDateString() === new Date().toLocaleDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString(); };
+function jobsPage() {
+  const history = S.route[1] === "history", at = $("body")?.scrollTop || 0;
+  const list = S.jobs.filter(j => history ? !active(j) : active(j)); if (!history) list.reverse();
+  const post = (what, id) => act(async () => { await api("/api/jobs/" + what, { id }); await poll(); });
+  const log = j => modal(j.title, h("pre", {}, j.log.join("\n") || "Nothing yet."));
+  const status = j => j.state === "failed" ? [tag("Stopped", "red"), h("div", { className: "bad" }, j.error)] : j.state === "cancelled" ? tag("Cancelled", "orange") : j.state === "queued" ? tag("Waiting") : j.step;
+  const heads = history ? ["Title", "Type", "Route", "Method", "Size", "Finished", ""] : ["Title", "Type", "Route", "Method", "Status", "Size", "Speed", "Time Left", "Progress", ""];
+  const paint = () => frame(history ? [tb("trash-2", "Clear History", post("clear"), { disabled: !list.length })] : [tb("refresh-cw", "Refresh", act(poll))], [],
+    list.length ? h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, heads.map(x => h("th", {}, x)))), h("tbody", {}, list.map(j => {
+      const copying = j.state === "running" && ["Copying", "Removing black bars"].includes(j.step);
+      const kind = { move: ["Move", "blue"], copy: ["Copy", "purple"], crop: ["Crop", "orange"], scan: ["Scan"] }[j.mode], media = j.mode === "crop" || j.mode === "scan";
+      const common = [h("td", {}, j.title, j.result && h("div", { className: "soft" }, j.result)), h("td", {}, tag(...kind)), h("td", { className: "num" }, media ? serverOf(j.from) : `${serverOf(j.from)} to ${serverOf(j.to)}`), h("td", {}, media ? "Black bars" : S.methods[j.method]?.name || S.methods.rsync.name)];
+      const buttons = h("td", { className: "num", style: { "text-align": "right" } }, icoBtn("info", "Show log", () => log(j)),
+        j.state === "failed" || j.state === "cancelled" ? [icoBtn("rotate-cw", "Retry", post("retry", j.id)), icoBtn("x", "Remove from queue", post("remove", j.id))] : j.state === "done" ? icoBtn("x", "Remove from history", post("remove", j.id)) : icoBtn("x", "Cancel", post("cancel", j.id)));
+      return h("tr", {}, common, history ? [h("td", { className: "num" }, j.size ? bytes(j.size) : ""), h("td", { className: "num" }, when(j.finished))]
+        : [h("td", {}, status(j)), h("td", { className: "num" }, j.size ? bytes(j.size) : ""), h("td", { className: "num" }, copying ? j.speed : ""), h("td", { className: "num" }, copying ? j.eta : ""), h("td", { style: { "min-width": "130px" } }, bar(j.percent, j.state === "failed" ? "red" : j.state === "cancelled" ? "orange" : "purple", j.percent + "%"))], buttons);
+    }))))
+      : h("div", { className: "empty" }, h("p", {}, history ? "No finished transfers." : "The queue is empty."), history ? null : "Open a title, or select several, then choose Move or Copy."));
+  paint(); $("body").scrollTop = at;
+}
+async function poll() {
+  const jobs = await api("/api/jobs"), changed = JSON.stringify(jobs) !== JSON.stringify(S.jobs);
+  const done = list => list.filter(j => j.state === "done").length;
+  if (done(jobs) > done(S.jobs)) { S.libs = {}; if (S.kind && S.lib && !S.route[1]) reload().catch(() => {}); }
+  const stirred = done(jobs) !== done(S.jobs) || jobs.some(j => j.state === "running" && (j.mode === "scan" || j.mode === "crop"));
+  S.jobs = jobs;
+  if (stirred && S.route[0] === "rules" && S.route[1] === "bars") loadBars().catch(() => {});
+  if (changed) { side(); if (S.route[0] === "activity") jobsPage(); }
+}
+async function loop() { try { await poll(); } catch {} setTimeout(loop, S.jobs.some(j => j.state === "running" || j.state === "queued") ? 1500 : 8000); }
+
+/* ------------------------------------------------ rules */
+const clientName = id => { const a = app(id); return a ? `${a.server} ${a.name}` : id; };
+const HOW = { lossless: "Without quality loss only", auto: "Without quality loss, re-encode if that’s not possible", reencode: "Always re-encode" };
+function describe(r) {
+  if (r.type === "bars") return `${r.auto ? "New files" : "Only when you ask"} on ${r.clients.map(clientName).join(", ")}. ${HOW[r.method]}. ${r.keep ? "Keeps" : "Discards"} the original.`;
+  const when = [r.profiles.length && `quality is ${r.profiles.join(" or ")}`, r.genres.length && `genre is ${r.genres.join(" or ")}`,
+    r.year_from && r.year_to ? `year is ${r.year_from} to ${r.year_to}` : r.year_from ? `year is ${r.year_from} or later` : r.year_to && `year is ${r.year_to} or earlier`].filter(Boolean);
+  return `${r.kind === "sonarr" ? "Series" : "Movies"}${when.length ? " where " + when.join(" and ") : ""} go to ${r.to === "free" ? "the server with the most free space" : clientName(r.to)}${r.min_free ? `, if it has ${r.min_free} GiB free` : ""}.`;
+}
+async function rulesPage() {
+  const add = () => modal("Add Rule", h("div", { className: "cards" },
+    h("button", { className: "cardb", onclick: () => placeDialog() }, h("b", {}, "Smart placement"), h("span", { className: "soft" }, "Choose the server when you add a new title")),
+    h("button", { className: "cardb", onclick: () => barsDialog() }, h("b", {}, "Remove black bars"), h("span", { className: "soft" }, "Crop films that have bars in the picture"))));
+  frame([tb("plus", "Add Rule", add, { disabled: !S.apps.length })], [], loading("Loading…"));
+  let d; try { d = await api("/api/rules"); } catch (e) { $("body").replaceChildren(alertBox(e.message)); return; }
+  if (S.route[0] !== "rules" || S.route[1] !== "list") return;
+  if (!S.apps.length) return $("body").replaceChildren(h("div", { className: "empty" }, h("p", {}, "Rules need at least one Sonarr or Radarr."), h("a", { href: "#/settings/clients" }, "Add a client")));
+  const table = type => {
+    const list = d.rules.filter(r => r.type === type), open = r => type === "place" ? placeDialog(r) : barsDialog(r);
+    if (!list.length) return h("p", { className: "soft" }, type === "place" ? "No rules yet. New titles go to the server with the most free space." : "No rules yet. You can still scan and remove bars yourself under Black Bars.");
+    return h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, ["On", "Name", "What it does", ""].map((x, n) => h("th", { className: n === 0 || n === 3 ? "tight" : "" }, x)))), h("tbody", {}, list.map((r, n) => h("tr", { className: r.enabled ? "" : "off" },
+      h("td", {}, h("input", { type: "checkbox", checked: r.enabled, "aria-label": `Turn ${r.name} on or off`, onchange: act(async () => { try { await api("/api/rules/save", { ...r, enabled: !r.enabled }); } finally { rulesPage(); } }) })),
+      h("td", {}, h("button", { style: { color: "var(--link)" }, onclick: () => open(r) }, r.name)), h("td", {}, describe(r)),
+      h("td", { className: "tight" }, [["arrow-up", "Move up", true, n === 0], ["arrow-down", "Move down", false, n === list.length - 1]].map(([i, t, up, off]) => icoBtn(i, t, act(async () => { await api("/api/rules/move", { id: r.id, up }); rulesPage(); }), { disabled: off }))))))));
+  };
+  $("body").replaceChildren(h("h2", { className: "sect" }, "Smart Placement"), h("p", { className: "soft" }, "Used when you add a title in Freightarr with “Choose the server for me”. The first rule that matches wins."), table("place"),
+    h("h2", { className: "sect" }, "Black Bars"), table("bars"), d.found ? h("p", {}, h("a", { href: "#/rules/bars" }, `${plural(d.found, "file")} with black bars waiting for you`)) : "");
+}
+const saveRule = (r, read) => async () => { await api("/api/rules/save", { ...read(), id: r?.id, enabled: r ? r.enabled : true }); toast("Rule saved."); if (S.route[0] === "rules") route(); };
+const deleteRule = r => r ? btn("Delete", act(async () => { await api("/api/rules/delete", { id: r.id }); $("dialog").close(); toast("Rule deleted."); rulesPage(); }), "danger") : null;
+function boxes(options, on) {
+  const list = options.map(([v, t]) => [v, checkbox(on.includes(v)), t]);
+  return { node: h("div", { className: "checks" }, list.map(([, c, t]) => h("label", {}, c, t))), read: () => list.filter(([, c]) => c.checked).map(([v]) => v) };
+}
+function placeDialog(r) {
+  const kinds = [["sonarr", "Series"], ["radarr", "Movies"]].filter(([k]) => S.apps.some(a => a.kind === k));
+  const name = input(r?.name, "4K goes on western"), kind = choice(kinds, r?.kind), genres = input(r?.genres.join(", "), "Any. For example: Animation, Documentary"),
+    from = number(r?.year_from ?? "", 1880, 2100), to = number(r?.year_to ?? "", 1880, 2100), free = number(r?.min_free ?? "", 0, 1000000), profileBox = h("div"), goal = h("select"); let profiles;
+  const fill = () => {
+    const list = S.apps.filter(a => a.kind === kind.value), names = [...new Set([...list.flatMap(a => a.profiles.map(p => p.name)), ...(r?.kind === kind.value ? r.profiles : [])])];
+    profiles = boxes(names.map(n => [n, n]), r?.profiles || []); profileBox.replaceChildren(profiles.node);
+    goal.replaceChildren(h("option", { value: "free" }, "The server with the most free space"), ...list.map(a => h("option", { value: a.id, selected: a.id === r?.to }, clientName(a.id))));
+  };
+  kind.onchange = fill; fill();
+  const years = h("div", { className: "rowed", style: { margin: 0 } }, from, "to", to); from.placeholder = "Any"; to.placeholder = "Any"; from.setAttribute("aria-label", "From year"); to.setAttribute("aria-label", "To year"); free.placeholder = "0";
+  modal(r ? "Edit Rule" : "Smart Placement", [field("Name", name), field("For", kind), h("h2", { className: "sect" }, "When"), h("div", { className: "f" }, h("span", {}, "Quality Profile"), profileBox, h("small", {}, "Tick none for any quality.")),
+    help("Genre", genres, "One of these is enough."), h("div", { className: "f" }, h("span", {}, "Year"), years), h("h2", { className: "sect" }, "Then"), field("Put It On", goal),
+    help("Needs Free Space", free, "In GiB. If there is less, the next matching rule is tried.")], "Save",
+    saveRule(r, () => ({ type: "place", name: name.value, kind: kind.value, profiles: profiles.read(), genres: genres.value.split(","), year_from: +from.value, year_to: +to.value, min_free: +free.value, to: goal.value })), "main", { left: deleteRule(r) });
+}
+function barsOptions(o) {
+  const method = choice(Object.entries(HOW), o.method), encoder = choice([["x265", "HEVC (x265), smallest files"], ["x264", "H.264 (x264), plays on everything"], ["nvenc", "HEVC on an NVIDIA card in the server"]], o.encoder),
+    quality = number(o.quality, 0, 40), keep = choice([["yes", "Keep it"], ["no", "Discard it"]], o.keep ? "yes" : "no"), shape = choice([["any", "Any bars"], ["wide", "Only wide films, such as 21:9"]], o.shape), subs = checkbox(o.skip_image_subs);
+  const enc = [field("Encoder", encoder), help("Quality", quality, "Lower is better and bigger. 18 is hard to tell from the original.")], keepRow = help("Original File", keep, " "), hint = help("Method", method, " ");
+  const show = () => {
+    const re = method.value !== "lossless"; enc.forEach(x => x.hidden = !re);
+    hint.lastChild.textContent = { lossless: "Works for H.264 and HEVC with bars above and below. Other files are skipped.", auto: "Re-encoding is slow and loses a little quality, but only happens when there is no other way.", reencode: "Slow, and loses a little quality on every file." }[method.value];
+    keepRow.lastChild.textContent = keep.value === "yes" ? "It moves to a hidden folder next to the film, so it still takes up space. You can restore or delete it later." : re ? "A re-encoded file can’t be turned back." : "The film loses nothing, but you can’t undo it from Freightarr.";
+  };
+  method.onchange = keep.onchange = show; show();
+  return { nodes: [hint, ...enc, keepRow, field("Which Bars", shape), help("Subtitles", [subs, " Skip films with picture-based subtitles"], "Blu-ray subtitles can end up in a slightly different place after cropping.")],
+    read: () => ({ method: method.value, encoder: encoder.value, quality: +quality.value, keep: keep.value === "yes", shape: shape.value, skip_image_subs: subs.checked }) };
+}
+const BARS_DEFAULT = { method: "lossless", encoder: "x265", quality: 18, keep: true, shape: "any", skip_image_subs: false };
+function barsDialog(r) {
+  const name = input(r?.name ?? "Remove black bars"), clients = boxes(S.apps.map(a => [a.id, clientName(a.id)]), r?.clients || S.apps.filter(a => a.kind === "radarr").map(a => a.id)), auto = checkbox(r ? r.auto : true), o = barsOptions(r || BARS_DEFAULT);
+  modal(r ? "Edit Rule" : "Remove Black Bars", [field("Name", name), h("div", { className: "f" }, h("span", {}, "Clients"), clients.node), help("Automatic", [auto, " Do this for every new file"], "Only files added from now on. For the films you already have, scan under Black Bars and choose."), o.nodes], "Save",
+    saveRule(r, () => ({ type: "bars", name: name.value, clients: clients.read(), auto: auto.checked, ...o.read() })), "main", { left: deleteRule(r) });
+}
+
+const BARS = { bars: ["Black bars", "orange"], done: ["Removed", "green"], skipped: ["Skipped"], clean: ["None"], failed: ["Failed", "red"], ignored: ["Ignored"] };
+async function loadBars() {
+  const list = await api("/api/bars"); if (S.route[0] !== "rules" || S.route[1] !== "bars") return;
+  S.bars = list; const keys = new Set(list.map(e => e.key)); S.barSel = new Set([...(S.barSel || [])].filter(k => keys.has(k))); drawBars();
+}
+async function barsPage() {
+  S.barShow ||= "bars"; S.barSel = new Set();
+  const scan = id => act(async () => { await api("/api/bars/scan", { app: id }); toast(`Scanning ${clientName(id)}. This only looks, it changes nothing.`); await poll(); })();
+  frame([S.apps.length ? menu("scan-search", "Scan", S.apps.map(a => [a.id, clientName(a.id)]), () => null, scan) : null].filter(Boolean),
+    [menu("list-filter", "Filter", [["bars", "With black bars"], ["done", "Removed"], ["kept", "Original kept"], ["skipped", "Skipped or failed"], ["ignored", "Ignored"], ["all", "All"]], () => S.barShow, v => { S.barShow = v; S.barSel.clear(); drawBars(); })], loading("Loading…"));
+  try { await loadBars(); } catch (e) { $("body").replaceChildren(alertBox(e.message)); }
+}
+function drawBars() {
+  const box = $("body"); if (!box) return; const at = box.scrollTop, sel = S.barSel;
+  const fits = e => ({ all: true, kept: !!e.original, skipped: e.status === "skipped" || e.status === "failed" })[S.barShow] ?? e.status === S.barShow;
+  const list = S.bars.filter(fits), some = list.slice(0, 500), scan = S.jobs.find(j => j.mode === "scan" && j.state === "running");
+  const busy = new Set(S.jobs.filter(j => j.mode === "crop" && (j.state === "queued" || j.state === "running")).map(j => `${j.from}|${j.path}`));
+  const size = e => { const [l, r, t, b] = e.crop || [0, 0, 0, 0]; return e.width ? `${e.width}×${e.height}` + (e.crop ? `, picture ${e.width - l - r}×${e.height - t - b} (${e.ratio}:1)` : "") : ""; };
+  const one = (path, body, done) => act(async () => { await api(path, body); toast(done); await loadBars(); });
+  const boxOf = e => h("input", { type: "checkbox", checked: sel.has(e.key), disabled: busy.has(e.key), "aria-label": `Select ${e.title}`, onchange: ev => { ev.target.checked ? sel.add(e.key) : sel.delete(e.key); foot(); } });
+  const every = h("input", { type: "checkbox", "aria-label": "Select all", checked: some.length > 0 && some.every(e => sel.has(e.key)), onchange: ev => { some.forEach(e => ev.target.checked && !busy.has(e.key) ? sel.add(e.key) : sel.delete(e.key)); drawBars(); } });
+  const foot = () => {
+    const picked = S.bars.filter(e => sel.has(e.key)), kept = picked.filter(e => e.original), open = picked.filter(e => e.crop && e.status !== "done");
+    $("foot").replaceChildren(picked.length ? h("div", { className: "selbar" }, open.length ? btn("Remove Black Bars", () => removeDialog(open), "main") : null, picked.some(e => ["bars", "ignored"].includes(e.status)) ? btn(picked.every(e => e.status === "ignored") ? "Stop Ignoring" : "Ignore", one("/api/bars/ignore", { keys: picked.filter(e => ["bars", "ignored"].includes(e.status)).map(e => e.key) }, "Done.")) : null,
+      kept.length ? btn("Delete Originals", () => modal("Delete kept originals", [h("p", {}, kept.slice(0, 8).map(e => e.title).join(", ") + (kept.length > 8 ? ` and ${kept.length - 8} more` : "")), h("p", { className: "soft" }, `Frees ${bytes(kept.reduce((n, e) => n + (e.before || e.size), 0))}. The cropped films stay.`)], "Delete", async () => { await api("/api/bars/discard", { keys: kept.map(e => e.key) }); toast("Originals deleted."); await loadBars(); }, "danger"), "danger") : null,
+      btn("Clear", () => { sel.clear(); drawBars(); }), h("p", {}, `${plural(picked.length, "file")}, ${bytes(picked.reduce((n, e) => n + e.size, 0))}`)) : "");
+  };
+  box.replaceChildren(scan ? h("div", { style: { display: "flex", gap: "14px", "align-items": "center", "margin-bottom": "18px" } }, h("span", {}, scan.title), h("div", { className: "grow" }, bar(scan.percent, "purple", scan.percent + "%")), btn("Stop", act(async () => { await api("/api/jobs/cancel", { id: scan.id }); await poll(); }))) : "",
+    some.length ? h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, [every, "Title", "Server", "Size", "Picture", "Status", ""].map((x, n) => h("th", { className: n === 0 || n === 6 ? "tight" : "" }, x)))), h("tbody", {}, some.map(e => h("tr", {}, h("td", {}, boxOf(e)), h("td", {}, e.title), h("td", {}, serverOf(e.app)), h("td", { className: "num" }, bytes(e.size)), h("td", {}, size(e)),
+      h("td", {}, busy.has(e.key) ? tag("In queue", "purple") : tag(...BARS[e.status]), e.how ? h("div", { className: "soft" }, e.how === "lossless" ? "Without quality loss" : "Re-encoded") : null, e.reason ? h("div", { className: "soft" }, e.reason) : null, e.original ? h("div", { className: "soft" }, "Original kept") : null),
+      h("td", { className: "tight" }, e.original ? icoBtn("undo-2", "Restore the original", () => modal(`Restore ${e.title}`, h("p", {}, "This puts the original back and deletes the cropped file."), "Restore", async () => { await api("/api/bars/restore", { key: e.key }); toast("Original restored."); await loadBars(); })) : e.crop && e.status !== "done" && !busy.has(e.key) ? icoBtn("crop", "Remove black bars", () => removeDialog([e])) : null))))))
+      : h("div", { className: "empty" }, h("p", {}, S.bars.length ? "Nothing here with this filter." : "Nothing scanned yet."), S.bars.length ? null : "Press Scan and pick a client. It looks at 40 places in every film and changes nothing."),
+    list.length > 500 ? h("p", { className: "soft" }, `Showing the first 500 of ${list.length}.`) : "");
+  box.scrollTop = at; foot();
+}
+async function removeDialog(list) {
+  const rules = (await api("/api/rules").catch(() => ({ rules: [] }))).rules, o = barsOptions({ ...BARS_DEFAULT, ...rules.find(r => r.type === "bars" && r.clients.includes(list[0].app)), shape: "any" });
+  modal(`Remove black bars from ${plural(list.length, "file")}`, [h("p", {}, list.slice(0, 8).map(e => e.title).join(", ") + (list.length > 8 ? ` and ${list.length - 8} more` : "")), o.nodes, h("p", { className: "soft" }, "Each file is replaced only after the new one has been checked. If a film is still seeding from a hardlink, the torrent keeps its own copy.")], "Remove Black Bars", async () => {
+    await api("/api/bars/remove", { keys: list.map(e => e.key), options: o.read() }); S.barSel.clear(); await poll(); await loadBars(); toast(`${plural(list.length, "file")} added to the queue.`);
+  });
+}
+
+/* ------------------------------------------------ settings */
+const SETTINGS = { servers: "Servers", clients: "Clients", transfers: "Transfers", general: "General" };
+async function settingsPage(tab) {
+  frame([], [], loading("Loading…"));
+  let d; try { d = await api("/api/settings"); } catch (e) { $("body").replaceChildren(alertBox(e.message)); return; }
+  if (S.route[0] !== "settings" || S.route[1] !== tab) return;
+  ({ servers: serversPage, clients: clientsPage, transfers: transfersPage, general: generalPage })[tab](d);
+}
+async function saved(text) {   // settings changed: everything loaded so far may be out of date
+  Object.assign(S, await api("/api/overview")); S.libs = {}; S.panes = null; S.fileMethod = null; toast(text); route();
+}
+const input = (value, placeholder = "", more = {}) => h("input", { type: "text", value: value ?? "", placeholder, ...more });
+const number = (value, min, max, more = {}) => h("input", { type: "number", value, min, max, ...more });
+const checkbox = checked => h("input", { type: "checkbox", checked: !!checked });
+const help = (text, control, hint) => { const f = field(text, control); if (hint) f.append(h("small", {}, hint)); return f; };
+const choice = (options, value) => h("select", {}, options.map(([v, t]) => h("option", { value: v, selected: v === value }, t)));
+/* A list of rows with add and remove. Each row is made by make(value) and returns [node, read]. */
+/* A text field for a folder, with a button that opens the folder picker. where() says which server to look on. */
+function folder(value, placeholder, where) {
+  const text = input(value, placeholder), pick = h("button", { title: "Browse folders", "aria-label": "Browse folders", onclick: e => { e.preventDefault(); pickFolder(where(), text.value, p => { text.value = p; text.dispatchEvent(new Event("input")); }); } }, icon("folder-open"));
+  return { node: h("span", { className: "path" }, text, pick), text };
+}
+const parent = p => p.replace(/\/[^/]*$/, "") || "/";
+function pickFolder(where, start, done) {
+  const d = $("picker"), tree = h("div", { className: "tree" }), hidden = checkbox(false), nodes = new Map();
+  const text = input(start || "", "/", { "aria-label": "Folder", onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); show(text.value.trim()); } }, oninput: () => mark(null) });
+  const use = () => { const p = text.value.trim().replace(/(.)\/+$/, "$1"); if (!p.startsWith("/")) return text.focus(); d.close(); done(p); };
+  const ok = btn("Use This Folder", use, "main");
+  const mark = path => { nodes.forEach((n, p) => n.row.classList.toggle("on", p === path)); ok.disabled = !text.value.trim().startsWith("/"); };
+  const select = path => { text.value = path; mark(path); };
+  const note = (depth, words, bad) => h("li", { className: "note" + (bad ? " bad" : ""), style: { "--d": depth } }, words);
+  function make(path, name, depth) {
+    const list = h("ul", { hidden: true }), twist = h("button", { className: "twist", "aria-expanded": "false", "aria-label": `Open ${name}`, onclick: () => n.open(list.hidden) }, icon("chevron-right"));
+    const row = h("div", { className: "node", style: { "--d": depth } }, twist, h("button", { className: "name", title: path, onclick: () => { select(path); n.open(true); }, ondblclick: use }, icon("folder"), name));
+    let loaded = null;
+    const n = { row, open(yes) {
+      list.hidden = !yes; twist.setAttribute("aria-expanded", String(yes));
+      if (yes && !loaded) {
+        list.replaceChildren(note(depth + 1, "Loading…"));
+        loaded = api("/api/settings/folders", { ...where, path }).then(r => {
+          n.names = r.folders; n.fill();
+        }).catch(e => { loaded = null; if (/host key is not trusted/.test(e.message)) e = new Error("This is a new server. Close this, press Test and confirm its fingerprint first."); list.replaceChildren(note(depth + 1, e.message, true)); });
+      }
+      return loaded;
+    }, fill() {
+      if (!n.names) return;
+      const seen = n.names.filter(x => hidden.checked || !x.startsWith("."));
+      list.replaceChildren(...(seen.length ? seen.map(x => { const p = (path === "/" ? "" : path) + "/" + x; return (nodes.get(p) || make(p, x, depth + 1)).item; }) : [note(depth + 1, n.names.length ? "Only hidden folders in here" : "No folders in here")]));
+    } };
+    n.item = h("li", {}, row, list); nodes.set(path, n); return n;
+  }
+  /* Open the tree down to a path, or as far as it exists. */
+  async function show(path) {
+    path = path.startsWith("/") ? path.replace(/(.)\/+$/, "$1") : "/";
+    if (/\/\./.test(path) && !hidden.checked) { hidden.checked = true; nodes.forEach(n => n.fill()); }
+    const steps = []; for (let p = path; p !== "/"; p = parent(p)) steps.unshift(p);
+    await nodes.get("/").open(true);
+    for (const p of steps) { const n = nodes.get(p); if (!n) break; await n.open(true); }
+    const n = nodes.get(path); if (n && path !== "/") { select(path); n.row.scrollIntoView({ block: "center" }); }
+  }
+  hidden.onchange = () => { nodes.forEach(n => n.fill()); mark(text.value.trim()); };
+  tree.append(h("ul", {}, make("/", "/", 0).item));
+  d.replaceChildren(h("header", {}, where.label ? `Choose a Folder on ${where.label}` : "Choose a Folder", icoBtn("x", "Close", () => d.close())), h("div", { className: "in" }, text, tree, h("label", {}, hidden, " Show hidden folders")), h("footer", {}, btn("Cancel", () => d.close()), ok));
+  d.showModal(); mark(null); show(start || "/");
+}
+function rows(values, make, addText, onadd) {
+  const list = [], box = h("div");
+  const add = v => { const [nodes, read] = make(v), row = h("div", { className: "rowed" }, nodes, icoBtn("x", "Remove", () => { list.splice(list.indexOf(item), 1); row.remove(); })), item = { read }; list.push(item); box.append(row); };
+  values.forEach(add);
+  return { node: h("div", {}, box, btn(addText, () => onadd ? onadd(add) : add(null))), read: () => list.map(x => x.read()), add };
+}
+const lines = list => list.map(x => h("div", {}, h("span", { style: { color: `var(--${x.ok ? "green" : "red"})` } }, icon(x.ok ? "circle-check" : "circle-alert")), h("span", {}, x.text)));
+const removeBtn = (what, body, done) => btn("Delete", async () => {
+  modal(`Delete ${what}?`, h("p", {}, "This only removes it from Freightarr. No media or app data is touched."), "Delete", async () => { await api("/api/settings/delete", body); await saved(done); }, "danger");
+}, "danger");
+
+function serversPage(d) {
+  frame([], [], [h("h2", { className: "sect" }, "Servers"), h("div", { className: "cards" }, d.servers.map(x => h("button", { className: "cardb", onclick: () => serverDialog(d, x) },
+      h("b", {}, x.name), h("span", { className: "soft" }, x.ssh || "This machine"), h("span", {}, x.apps.map(a => [tag(a.name, a.kind === "sonarr" ? "blue" : "orange"), " "]), !x.apps.length && tag("No clients")))),
+      h("button", { className: "cardb add", "aria-label": "Add server", onclick: () => serverDialog(d) }, icon("plus"))),
+    h("h2", { className: "sect" }, "SSH Key"), h("div", { className: "form" }, d.public_keys.length
+      ? [h("p", {}, "Freightarr logs in with your SSH key. Each server needs this line in its authorized keys:"), d.public_keys.map(k => h("code", { style: { "margin-bottom": "8px" } }, k))]
+      : [h("p", {}, "This machine has no SSH key yet. Freightarr needs one to log in to your servers."), btn("Create Key", act(async () => { await api("/api/settings/create-key", {}); settingsPage("servers"); }), "main")])]);
+}
+function serverDialog(d, x) {
+  const v = x || { name: "", ssh: "root@", browse: [], mounts: [] }, others = d.servers.filter(o => o !== x);
+  const name = input(v.name, "stalker"), here = checkbox(x && !v.ssh), ssh = input(v.ssh, "root@192.168.1.10"), port = number(v.port || 22, 1, 65535), key = input(v.key, "Only if ssh-agent doesn’t offer it"),
+    peer = input(v.peer_ssh, "Same as above"), peerPort = number(v.peer_port || v.port || 22, 1, 65535), chown = input(v.chown, "99:100"), chmod = input(v.chmod, "D775,F664");
+  const me = () => ({ label: name.value.trim(), ssh: here.checked ? "" : ssh.value, port: +port.value, key: key.value }), ffmpeg = folder(v.ffmpeg, "/mnt/user/appdata/ffmpeg", me);
+  const browse = rows(x ? v.browse || [] : [null], p => { const i = folder(p, "/mnt/user/media", me); return [[i.node], () => i.text.value]; }, "Add folder", add => pickFolder(me(), browse.read().filter(Boolean).at(-1), p => { if (!browse.read().includes(p)) add(p); }));
+  const mounts = rows(v.mounts || [], m => { const o = choice(others.map(o => [o.name, o.name]), m?.server), a = folder(m?.path, "Folder there", () => ({ saved: o.value, label: o.value })), b = folder(m?.at, "Mounted at", me); return [[o, a.node, b.node], () => ({ server: o.value, path: a.text.value, at: b.text.value })]; }, "Add share");
+  const remote = h("div", {}, help("SSH Address", ssh, "User and address. A user other than root needs write access to the media folders."), field("Port", port)), out = h("div", { className: "result", role: "status" });
+  const flip = () => remote.hidden = here.checked; here.onchange = flip; flip();
+  const read = () => ({ name: name.value, ssh: here.checked ? "" : ssh.value, port: +port.value, key: key.value, peer_ssh: peer.value, peer_port: +peerPort.value === +port.value ? "" : +peerPort.value, chown: chown.value, chmod: chmod.value, ffmpeg: ffmpeg.text.value, browse: browse.read(), mounts: mounts.read() });
+  const test = async () => {
+    out.replaceChildren(h("div", {}, "Testing…"));
+    try {
+      const t = await api("/api/settings/test-server", { ...read(), name: name.value || "new" });
+      if (t.unknown_host) out.replaceChildren(h("div", {}, "This is the first login to this server. Check that one of these fingerprints is really its own:"), ...t.unknown_host.fingerprints.map(f => h("code", { style: { "margin-bottom": "6px" } }, f)),
+        btn("Trust This Server", act(async () => { await api("/api/settings/trust", { keys: t.unknown_host.keys }); await test(); }), "main"));
+      else out.replaceChildren(...lines(t.lines));
+    } catch (e) {
+      out.replaceChildren(...lines([{ ok: false, text: e.message }]), ...(/Permission denied/.test(e.message) ? [h("div", {}, "Run this in a terminal on the machine running Freightarr, then test again:"), h("code", {}, `ssh-copy-id -p ${port.value} ${ssh.value}`)] : []));
+    }
+    out.scrollIntoView({ block: "nearest" });
+  };
+  modal(x ? `Edit Server - ${x.name}` : "Add Server", [help("Name", name), field("Location", [here, " Freightarr runs on this server"]), remote,
+    help("Folders", browse.node, "Where your media is. The Files page can read, write and delete inside these."),
+    h("details", { open: !!(v.key || v.peer_ssh || v.chown || v.chmod || v.ffmpeg || v.mounts?.length) }, h("summary", {}, "More options"),
+      help("Owner", chown, "Who owns files that arrive here. Unraid containers expect 99:100. Leave empty to keep the SSH user."), help("Permissions", chmod, "D is for folders, F for files."),
+      help("ffmpeg Folder", ffmpeg.node, "Only for removing black bars. Leave empty if ffmpeg is installed normally. Unraid doesn’t include it, so put a static build of ffmpeg and ffprobe in a folder."),
+      help("Key File", key), help("Address For Others", peer, "Only if the other server has to use a different address to reach this one."), field("Port For Others", peerPort),
+      others.length ? help("Mounted Shares", mounts.node, "Folders of another server that are mounted on this one over NFS or SMB. Used by the Network share method.") : null), out],
+    "Save", async () => { await api("/api/settings/server", { ...read(), old: x?.name }); await saved("Server saved."); }, "main",
+    { left: x ? removeBtn(x.name, { server: x.name }, "Server removed.") : null, test: btn("Test", act(test)) });
+}
+
+function clientsPage(d) {
+  const list = d.servers.flatMap(x => x.apps.map(a => ({ ...a, server: x.name })));
+  const status = a => S.apps.find(x => x.id === `${a.server}/${a.name}`)?.error;
+  if (!d.servers.length) return frame([], [], h("div", { className: "empty" }, h("p", {}, "Clients belong to a server, so add a server first."), h("a", { href: "#/settings/servers" }, "Add a server")));
+  frame([], [], [h("h2", { className: "sect" }, "Sonarr and Radarr Clients"), h("div", { className: "cards" }, list.map(a => h("button", { className: "cardb", onclick: () => clientDialog(d, a.kind, a) },
+      h("b", {}, `${a.server} ${a.name}`), h("span", { className: "soft" }, a.url), h("span", {}, tag(a.kind === "sonarr" ? "Sonarr" : "Radarr", a.kind === "sonarr" ? "blue" : "orange"), " ", status(a) ? tag("Not answering", "red") : tag("Connected", "green")))),
+      h("button", { className: "cardb add", "aria-label": "Add client", onclick: () => modal("Add Client", h("div", { className: "cards" }, [["sonarr", "Sonarr", "TV series"], ["radarr", "Radarr", "Movies"]].map(([k, t, u]) =>
+        h("button", { className: "cardb", onclick: () => clientDialog(d, k) }, h("b", {}, t), h("span", { className: "soft" }, u))))) }, icon("plus")))]);
+}
+function clientDialog(d, kind, x) {
+  const title = kind === "sonarr" ? "Sonarr" : "Radarr", inside = kind === "sonarr" ? "/tv" : "/movies";
+  const server = choice(d.servers.map(o => [o.name, o.name]), x?.server), name = input(x?.name || kind, kind), key = input("", x?.has_key ? "Saved. Type to replace it" : "Settings, General, API Key", { type: "password", autocomplete: "off" });
+  const guess = () => { const o = d.servers.find(o => o.name === server.value); return `http://${(o.ssh || "@localhost").split("@").pop()}:${kind === "sonarr" ? 8989 : 7878}`; };
+  const url = input(x?.url || guess()); let typed = !!x; url.oninput = () => typed = true; server.onchange = () => { if (!typed) url.value = guess(); };
+  const paths = rows(Object.entries(x?.paths || {}), p => { const a = input(p?.[0], inside), b = folder(p?.[1], "/mnt/user/media" + inside, () => ({ saved: server.value, label: server.value })); return [[a, b.node], () => [a.value, b.text.value]]; }, "Add path");
+  const out = h("div", { className: "result", role: "status" }), read = () => ({ kind, name: name.value, server: server.value, url: url.value, api_key: key.value, paths: paths.read(), old: x ? `${x.server}/${x.name}` : null });
+  const test = async () => {
+    out.replaceChildren(h("div", {}, "Testing…"));
+    try {
+      const t = await api("/api/settings/test-app", read()), have = new Set(paths.read().map(p => p[0].replace(/\/$/, "")));
+      const missing = t.roots.filter(r => !r.ok && !have.has(r.path)); missing.forEach(r => paths.add([r.path, ""]));
+      out.replaceChildren(...lines([{ ok: true, text: `Connected to ${title} ${t.version}` }, ...t.roots.map(r => ({ ok: r.ok, text: r.host && r.host !== r.path ? `${r.path} is ${r.host}, ${r.text}` : `${r.path} ${r.text}` }))]),
+        missing.length ? h("div", {}, `Fill in where ${missing.map(r => r.path).join(" and ")} really ${missing.length > 1 ? "are" : "is"} on ${server.value} under Path Mappings, then test again.`) : "");
+    } catch (e) { out.replaceChildren(...lines([{ ok: false, text: e.message }])); }
+    out.scrollIntoView({ block: "nearest" });
+  };
+  if ($("dialog").open) $("dialog").close();
+  modal(x ? `Edit ${title} - ${x.server} ${x.name}` : `Add ${title}`, [field("Server", server), help("Name", name, "Only matters if this server has more than one, for example a separate 4K library."), help("URL", url, "Include the URL base if you set one."), field("API Key", key),
+    help("Path Mappings", paths.node, `Left: the folder as ${title} sees it. Right: the same folder on the server. Press Test and Freightarr adds the ones it needs.`), out],
+    "Save", async () => { await api("/api/settings/app", read()); await saved(`${title} saved.`); }, "main",
+    { left: x ? removeBtn(`${x.server} ${x.name}`, { app: `${x.server}/${x.name}` }, "Client removed.") : null, test: btn("Test", act(test)) });
+}
+
+function transfersPage(d) {
+  const t = d.transfer, out = h("div", { className: "result", role: "status" });
+  const picks = h("div", { className: "methods", role: "radiogroup", "aria-label": "Default method" }, Object.entries(S.methods).map(([k, m]) => h("label", {}, h("input", { type: "radio", name: "method", value: k, checked: k === t.method, onchange: () => { show(); out.replaceChildren(); } }), h("b", {}, m.name), h("p", {}, m.about), h("p", { className: "soft" }, `After an interruption: ${m.resume.toLowerCase()}.`))));
+  const method = () => picks.querySelector("input:checked").value;
+  const verify = choice([["sha256", "SHA-256 checksum"], ["b2", "BLAKE2 checksum, faster on most CPUs"], ["md5", "MD5 checksum"], ["size", "File size only, quickest but won’t notice corruption"]], t.verify), copies = checkbox(t.verify_copies),
+    many = number(t.simultaneous, 1, 4), limit = number(t.bandwidth_limit, 0, 100000, { step: "any" }), agent = checkbox(t.forward_agent), links = checkbox(t.hardlinks), rc = number(t.rclone_transfers, 1, 32), port = number(t.daemon_port, 1, 65535),
+    cipher = choice(d.ciphers.map(c => [c, { "": "Let SSH choose", "aes128-gcm@openssh.com": "AES-128-GCM, fastest on most CPUs", "aes256-gcm@openssh.com": "AES-256-GCM", "chacha20-poly1305@openssh.com": "ChaCha20, fastest on CPUs without AES support" }[c] || c]), t.ssh_cipher);
+  const only = { rclone: [help("Files At Once", rc)], "rsync-daemon": [help("Daemon Port", port, "Freightarr uses this port and the three after it on the destination. Open them in its firewall.")] };
+  const limitRow = help("Bandwidth Limit", limit, "MiB per second for each transfer. 0 means no limit."), cipherRow = field("SSH Cipher", cipher);
+  const show = () => { const m = method(); Object.entries(only).forEach(([k, f]) => f.forEach(x => x.hidden = k !== m)); limitRow.lastChild.textContent = m.startsWith("tar") ? "tar can’t limit its speed, so this has no effect on it." : "MiB per second for each transfer. 0 means no limit."; cipherRow.hidden = m === "rsync-daemon" || m === "mount"; };
+  const save = act(async () => { await api("/api/settings/transfer", { method: method(), verify: verify.value, verify_copies: copies.checked, simultaneous: +many.value, bandwidth_limit: +limit.value, ssh_cipher: cipher.value, forward_agent: agent.checked, hardlinks: links.checked, rclone_transfers: +rc.value, daemon_port: +port.value }); await saved("Settings saved."); });
+  const test = act(async () => { out.replaceChildren(h("div", {}, `Sending a tiny file each way with ${S.methods[method()].name}…`)); out.scrollIntoView({ block: "nearest" }); try { out.replaceChildren(...lines(await api("/api/settings/test-method", { method: method() }))); } catch (e) { out.replaceChildren(...lines([{ ok: false, text: e.message }])); } });
+  frame([tb("save", "Save Changes", save), tb("flask-conical", "Test Method", test)], [], [h("h2", { className: "sect" }, "Default Method"), h("p", { className: "soft" }, "You can still pick another one for a single transfer."), picks, out,
+    h("div", { className: "form" }, only.rclone, only["rsync-daemon"], limitRow, cipherRow, help("Transfers At Once", many, "More than one rarely helps with spinning disks."), field("SSH Agent", [agent, " Let one server use your key to log in to the other"]),
+      h("h2", { className: "sect" }, "Checking"), help("Compare Using", verify, "Moves are always checked before the original is deleted."), field("Copies", [copies, " Check copies as well"]),
+      h("h2", { className: "sect" }, "Same Server"), help("Hardlinks", [links, " Use hardlinks instead of copying"], "For transfers between two clients on one server. Both must be on the same file system."))]);
+  show();
+}
+
+function generalPage(d) {
+  const w = d.web, host = choice([["127.0.0.1", "Only this machine"], ["0.0.0.0", "Any device on your network"], ...(["127.0.0.1", "0.0.0.0"].includes(w.host) ? [] : [[w.host, w.host]])], w.host), port = number(w.port, 1, 65535),
+    secret = complete => h("input", { type: "password", autocomplete: complete }), name = input(w.username, "", { autocomplete: "username", autocapitalize: "none", spellcheck: false }), current = secret("current-password"), fresh = secret("new-password"), again = secret("new-password");
+  const save = act(async () => {
+    if (fresh.value !== again.value) throw new Error("The two new passwords are not the same.");
+    const login = fresh.value || name.value.trim() !== w.username, moved = host.value !== w.host || +port.value !== w.port;
+    await api("/api/settings/web", { host: host.value, port: +port.value, username: name.value, current: current.value, password: fresh.value });
+    await saved((login ? "Saved. Other browsers have been signed out." : "Settings saved.") + (moved ? " Restart Freightarr to use the new address." : ""));
+  });
+  frame([tb("save", "Save Changes", save)], [], h("div", { className: "form" },
+    w.default_login ? alertBox("Freightarr still has the default password, which everyone knows. Choose your own below.") : null,
+    h("h2", { className: "sect" }, "Sign In"), field("Username", name), help("Current Password", current, "Only needed to change the username or password."), help("New Password", fresh, "At least 8 characters. Leave empty to keep the one you have."), field("Repeat Password", again),
+    h("h2", { className: "sect" }, "Access"), help("Open To", host, "Takes effect after a restart. The page uses plain HTTP, so keep it on your own network."), field("Port", port)));
+}
+
+/* ------------------------------------------------ system */
+async function systemPage() {
+  frame([tb("refresh-cw", "Test Again", systemPage)], [], loading("Testing every login, API, folder and link…"));
+  let d; try { d = await api("/api/system"); } catch (e) { if (S.route[0] === "system") $("body").replaceChildren(alertBox(e.message)); return; }
+  S.health = d.checks.filter(c => !c.ok).length;
+  if (S.route[0] !== "system") return; side();
+  const row = c => h("tr", {}, h("td", { style: { width: "30px", color: `var(--${c.ok ? "green" : "red"})` } }, icon(c.ok ? "circle-check" : "circle-alert")), h("td", {}, c.where), h("td", {}, c.what), h("td", { className: c.ok ? "soft" : "bad" }, c.detail));
+  const table = (heads, rows) => h("div", { className: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, heads.map(x => h("th", {}, x)))), h("tbody", {}, rows)));
+  $("body").replaceChildren(
+    h("h2", { className: "sect" }, "Health"), S.health ? "" : h("p", {}, "No issues with your configuration."), table(["", "Server", "Check", "Result"], [...d.checks].sort((a, b) => a.ok - b.ok).map(row)),
+    h("h2", { className: "sect" }, "Disk Space"), table(["Server", "Location", "Free Space", "Total Space", ""], d.disks.map(x => { const used = Math.round(100 * (1 - x.free / x.total));
+      return h("tr", {}, h("td", {}, x.server), h("td", {}, x.path), h("td", { className: "num" }, bytes(x.free)), h("td", { className: "num" }, bytes(x.total)), h("td", { style: { "min-width": "160px" } }, bar(used, used > 90 ? "red" : used > 80 ? "orange" : "blue", used + "%"))); })),
+    h("h2", { className: "sect" }, "About"), table(["", ""], [["Python", d.python], ["Config file", d.config], ["Data folder", d.state]].map(([a, b]) => h("tr", {}, h("td", { style: { width: "160px" } }, h("b", {}, a)), h("td", {}, b)))));
+}
+
+/* ------------------------------------------------ start */
+(async () => {
+  $("burger").append(icon("menu")); $("findicon").append(icon("search"));
+  $("burger").onclick = () => $("side").classList.toggle("open");
+  $("leave").append(icon("log-out")); $("leave").onclick = act(async () => { await api("/api/sign-out", {}); location.reload(); });
+  try {
+    const { signed_in } = await api("/api/session"); if (!signed_in) return signInPage();
+    document.body.className = ""; Object.assign(S, await api("/api/overview")); addEventListener("hashchange", route); route(); loop(); }
+  catch (e) { if ($("login")) return; document.body.className = ""; $("page").replaceChildren(h("div", { id: "body" }, alertBox(e.message))); }
+})();
+</script>
+</body>
+</html>

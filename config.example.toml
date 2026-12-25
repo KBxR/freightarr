@@ -1,0 +1,72 @@
+# Everything here can also be set in the page, under Settings.
+# To write it by hand instead, copy this to ~/.config/freightarr/config.toml, fill in, then: chmod 600 ~/.config/freightarr/config.toml
+# Test it with: ./freightarr.py check
+
+[web]
+host = "127.0.0.1"
+port = 7979
+# username = "freightarr"
+# password = "..."       # default freightarr. Change it before using another host than 127.0.0.1.
+                         # Set in the page, it is stored as a hash. Plain text works here too
+
+[transfer]
+method = "rsync"         # rsync, rsync-daemon, rsync-relay, mount, rclone, tar, tar-relay, scp
+verify = "sha256"        # sha256, b2, md5 or size. Moves are always checked before the original is deleted
+verify_copies = false    # check copies as well
+simultaneous = 1         # 1 to 4
+bandwidth_limit = 0      # MiB per second, 0 for none
+forward_agent = true     # lets one server log in to the other with the key in your ssh-agent
+hardlinks = false        # link instead of copying between two clients on one server
+# ssh_cipher = "aes128-gcm@openssh.com"
+# rclone_transfers = 4
+# daemon_port = 8730     # this port and the next three
+
+# ---------------------------------------------------------------- Proxmox
+
+[[server]]
+name = "stalker"
+ssh = "root@192.168.1.10"      # use an address both servers can resolve; leave out if Freightarr runs here
+# port = 22
+# key = "~/.ssh/id_ed25519"    # only if your ssh-agent does not already offer it
+# chown = "1000:1000"          # owner for files arriving here (SSH user must be root)
+# chmod = "D775,F664"
+browse = ["/srv/storage"]      # folders the Files tab may read, write and delete in
+
+[[server.app]]
+kind = "sonarr"
+url = "http://192.168.1.10:8989"      # include the URL base if you set one
+api_key = "Settings > General > API Key"
+# path inside the container or LXC = path on the host you SSH into
+paths = { "/tv" = "/srv/storage/tv" }
+
+[[server.app]]
+kind = "radarr"
+url = "http://192.168.1.10:7878"
+api_key = ""
+paths = { "/movies" = "/srv/storage/movies" }
+
+# ---------------------------------------------------------------- Unraid
+
+[[server]]
+name = "western"
+ssh = "root@192.168.1.20"
+chown = "99:100"               # nobody:users, what Unraid containers expect
+chmod = "D777,F666"
+browse = ["/mnt/user/media"]   # always /mnt/user, never /mnt/diskN
+# ffmpeg = "/mnt/user/appdata/ffmpeg"   # folder with ffmpeg and ffprobe, only for removing black bars
+# For the Network share method: folders of the other server that are mounted on this one
+# mounts = [{ server = "stalker", path = "/srv/storage", at = "/mnt/remotes/stalker" }]
+
+[[server.app]]
+kind = "sonarr"
+url = "http://192.168.1.20:8989"
+api_key = ""
+paths = { "/tv" = "/mnt/user/media/tv" }
+
+[[server.app]]
+kind = "radarr"
+url = "http://192.168.1.20:7878"
+api_key = ""
+paths = { "/movies" = "/mnt/user/media/movies" }
+
+# Rules are easiest to make in the page, under Rules. They are saved in this file as [[rule]] entries.

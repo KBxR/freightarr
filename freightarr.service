@@ -1,0 +1,14 @@
+# System service for running Freightarr on stalker itself, as root.
+# Expects the files in /opt/freightarr and the config at /root/.config/freightarr/config.toml
+[Unit]
+Description=Freightarr
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u /opt/freightarr/freightarr.py
+Environment=HOME=/root
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
