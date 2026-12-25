@@ -63,7 +63,7 @@ These steps put Freightarr on one of your media servers, so only one SSH login i
 
 ```bash
 apt install git rsync        # or your distribution's equivalent
-git clone https://github.com/YOUR-USERNAME/freightarr.git
+git clone https://github.com/KBxR/freightarr.git
 cd freightarr
 
 mkdir -p /opt/freightarr
