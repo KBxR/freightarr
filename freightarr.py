@@ -4,7 +4,7 @@
 Standard library only (Python 3.11+). Files travel by rsync, rclone, tar, scp or a network share.
 
   freightarr.py            run the web interface
-  freightarr.py login    set the username and password, for example when you forgot them
+  freightarr.py login      set the username and password, for example when you forgot them
   freightarr.py check      test every API, SSH login, path mapping and server-to-server hop
 """
 import argparse
@@ -20,6 +20,7 @@ import json
 import os
 import pathlib
 import posixpath
+import pwd
 import random
 import re
 import secrets
@@ -1736,7 +1737,10 @@ def save_config(new):
         tmp.unlink(missing_ok=True)
         tmp.touch(0o600)
         tmp.write_text(text)
+        if CONFIG_PATH.exists() and os.geteuid() == 0:  # keep the owner, in case the service is not run by root
+            os.chown(tmp, CONFIG_PATH.stat().st_uid, CONFIG_PATH.stat().st_gid)
         tmp.replace(CONFIG_PATH)
+        remember_config()
     except OSError as e:
         raise Problem(f"Could not save {CONFIG_PATH}: {e.strerror}.")
 
@@ -1745,6 +1749,10 @@ def change(fn):
     """Apply fn to a copy of the config. Only if the result is valid, save it and start using it."""
     global CONFIG, SERVERS, APPS
     with JOBS.wake:
+        try:
+            sync_config()
+        except Problem as e:
+            raise Problem(f"Nothing was saved, because the config file was changed by hand and has a mistake. {e}")
         new = copying.deepcopy(CONFIG)
         fn(new)
         servers, apps = build(new)
@@ -2114,6 +2122,10 @@ def default_login(config):
     return is_default(str(config["web"].get("password") or DEFAULT_LOGIN))
 
 
+def login_of(config):
+    return config["web"].get("username"), config["web"].get("password")
+
+
 def username():
     return str(CONFIG["web"].get("username") or DEFAULT_LOGIN)
 
@@ -2189,6 +2201,13 @@ class Sessions:
             self.known.pop(self.key(token), None)
             self.save()
 
+    def reset(self):
+        """The login was changed from outside: sign everybody out, and forget earlier wrong tries."""
+        with self.lock:
+            self.known = {}
+            self.failed.clear()
+            self.save()
+
     def end_others(self, token):
         with self.lock:
             self.known = {k: s for k, s in self.known.items() if k == self.key(token)}
@@ -2259,7 +2278,15 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    @staticmethod
+    def sync():
+        try:
+            sync_config()
+        except (Problem, OSError):
+            pass  # a mistake in the file: go on with the settings from before
+
     def do_GET(self):
+        self.sync()
         url = urllib.parse.urlsplit(self.path)
         if url.path == "/":  # holds no data itself: it shows the sign-in page until there is a session
             return self.reply(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
@@ -2280,6 +2307,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "Not found"})
 
     def do_POST(self):
+        self.sync()
         length = self.headers.get("Content-Length") or "0"
         if not length.isdigit() or int(length) > 10 ** 7:
             self.close_connection = True
@@ -2323,28 +2351,74 @@ def build(config):
     return {s.name: s for s in servers}, {a.id: a for a in apps}
 
 
-def load_config(path, create=False):
-    global CONFIG, CONFIG_PATH, SERVERS, APPS
-    CONFIG_PATH, CONFIG = pathlib.Path(path), {}
+def read_config(path):
+    """Read and check a config file. Returns the config, its servers and its apps."""
     try:
         with open(path, "rb") as f:
-            CONFIG = tomllib.load(f)
+            config = tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        raise Problem(f"{path} is not valid TOML: {e}")
+    return prepare(config, path)
+
+
+def prepare(config, path):
+    config.setdefault("web", {})
+    config.setdefault("transfer", {})
+    try:
+        servers, apps = build(config)
+        check_transfer(config["transfer"])
+        check_rules(config, apps)
+    except Problem as e:
+        raise Problem(f"{path}: {e}")
+    return config, servers, apps
+
+
+def config_stamp():
+    try:
+        st = CONFIG_PATH.stat()
+        return st.st_ino, st.st_mtime_ns, st.st_size
+    except OSError:
+        return None
+
+
+def remember_config():
+    global CONFIG_STAMP
+    CONFIG_STAMP = config_stamp()
+
+
+def load_config(path, create=False):
+    global CONFIG, CONFIG_PATH, SERVERS, APPS
+    CONFIG_PATH = pathlib.Path(path)
+    remember_config()
+    try:
+        CONFIG, SERVERS, APPS = read_config(path)
         if os.stat(path).st_mode & 0o077:
             print(f"Note: {path} holds API keys and other users can read it. Run: chmod 600 {path}", file=sys.stderr)
     except FileNotFoundError:
         if not create:
             sys.exit(f"No config at {path}. Start Freightarr and add your servers under Settings.")
         print(f"No config yet. Add your servers under Settings; they are saved to {path}.")
-    except tomllib.TOMLDecodeError as e:
-        sys.exit(f"{path} is not valid TOML: {e}")
-    CONFIG.setdefault("web", {})
-    CONFIG.setdefault("transfer", {})
-    try:
-        SERVERS, APPS = build(CONFIG)
-        check_transfer(CONFIG["transfer"])
-        check_rules(CONFIG, APPS)
+        CONFIG, SERVERS, APPS = prepare({}, path)
     except Problem as e:
-        sys.exit(f"{path}: {e}")
+        sys.exit(str(e))
+
+
+def sync_config():
+    """Take over changes made to the file by something else, such as "freightarr.py login" or a text editor.
+    Without this, the next change in the page would write the old settings back."""
+    global CONFIG, SERVERS, APPS
+    if config_stamp() == CONFIG_STAMP:
+        return
+    with JOBS.wake:
+        stamp = config_stamp()
+        if stamp is None or stamp == CONFIG_STAMP:
+            return
+        before = login_of(CONFIG)
+        CONFIG, SERVERS, APPS = read_config(CONFIG_PATH)
+        remember_config()
+        if login_of(CONFIG) != before:
+            SESSIONS.reset()
+        JOBS.wake.notify_all()
 
 
 def checks():
@@ -2424,9 +2498,60 @@ def adopt(new):
         print(f"Moved {old} to {new}.")
 
 
-def ask_login():
-    """Set the login from a terminal."""
-    print("Choose how to sign in to Freightarr.")
+def running():
+    """Every Freightarr web page running on this system, as (process id, config file, state folder)."""
+    found = []
+    for p in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            args = p.joinpath("cmdline").read_bytes().decode(errors="replace").split("\0")[:-1]
+            at = next((n for n, a in enumerate(args[:6]) if posixpath.basename(a) in ("freightarr.py", "ferryarr.py")), None)
+            if at is None or "python" not in posixpath.basename(args[0]) + posixpath.basename(os.readlink(p / "exe")):
+                continue
+            rest = args[at + 1:]
+            if int(p.name) == os.getpid() or {"login", "check"} & set(rest):
+                continue
+            if os.readlink(p / "ns/mnt") != os.readlink("/proc/self/ns/mnt"):
+                continue  # inside a container, where its paths mean something else
+            env = dict(x.split("=", 1) for x in p.joinpath("environ").read_bytes().decode(errors="replace").split("\0") if "=" in x)
+            home = pathlib.Path(env.get("HOME") or pwd.getpwuid(p.stat().st_uid).pw_dir)
+            config = pathlib.Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "freightarr/config.toml"
+            for n, a in enumerate(rest):
+                if a in ("-c", "--config") and n + 1 < len(rest):
+                    config = pathlib.Path(os.readlink(p / "cwd")) / rest[n + 1]
+                elif a.startswith("--config="):
+                    config = pathlib.Path(os.readlink(p / "cwd")) / a.partition("=")[2]
+            found.append((int(p.name), config, pathlib.Path(env.get("XDG_STATE_HOME") or home / ".local/state") / "freightarr"))
+        except (OSError, KeyError, ValueError):
+            continue  # gone already, or not ours to look at
+    return found
+
+
+def try_login(name, password):
+    """Sign in to the running page with this login. True, False, or None if nothing answers."""
+    host, port = str(CONFIG["web"].get("host", "127.0.0.1")), int(CONFIG["web"].get("port", 7979))
+    host = "127.0.0.1" if host in ("0.0.0.0", "::", "", "localhost") else f"[{host}]" if ":" in host else host
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def post(path, body, cookie=""):
+        req = urllib.request.Request(f"http://{host}:{port}{path}", data=json.dumps(body).encode(),
+                                     headers={"X-Freightarr": "1", "Content-Type": "application/json", "Cookie": cookie})
+        return opener.open(req, timeout=10)
+    try:
+        with post("/api/sign-in", {"username": name, "password": password}) as r:
+            cookie = (r.headers.get("Set-Cookie") or "").split(";")[0]
+        if not cookie.startswith(COOKIE):
+            return False
+        post("/api/sign-out", {}, cookie).close()
+        return True
+    except urllib.error.HTTPError:
+        return False
+    except OSError:
+        return None
+
+
+def ask_login(state, process):
+    """Set the login from a terminal, and check that the running page accepts it."""
+    print(f"Choose how to sign in to Freightarr. Settings file: {CONFIG_PATH}")
     try:
         name = input(f"Username [{username()}]: ").strip() or username()
         password = getpass.getpass("New password: ")
@@ -2440,8 +2565,21 @@ def ask_login():
         sys.exit(f"{e} Nothing was changed.")
     except (EOFError, KeyboardInterrupt):
         sys.exit("\nNothing was changed.")
-    (STATE / "sessions.json").unlink(missing_ok=True)
-    print("Saved. If Freightarr is running, restart it now: systemctl restart freightarr")
+    works = try_login(name, password)
+    if works:
+        return print("Done. I signed in with it to check, and it works. No restart needed.")
+    try:
+        (state / "sessions.json").unlink(missing_ok=True)
+    except OSError:
+        pass
+    if works is None:
+        return print("Saved. Freightarr is not running, so it will be used the next time it starts.")
+    port = CONFIG["web"].get("port", 7979)
+    if process:
+        sys.exit(f"Saved, but the Freightarr that is running now (process {process}) did not accept it. It is probably an older version.\n"
+                 f"Stop it and start the new one:\n  systemctl stop freightarr; kill {process}; systemctl start freightarr")
+    sys.exit(f"Saved, but whatever answers on port {port} did not accept it, and it is not a Freightarr I can see from here.\n"
+             f"Find it with: ss -ltnp | grep {port}")
 
 
 def main():
@@ -2451,6 +2589,16 @@ def main():
     ap.add_argument("command", nargs="?", choices=["serve", "check", "login"], default="serve")
     ap.add_argument("-c", "--config", default=default, help=f"default: {default}")
     args = ap.parse_args()
+    state, process = STATE, None
+    if args.command == "login":  # change the file that the running page really uses, whoever started it
+        found = running()
+        if args.config != default:
+            found = [x for x in found if x[1].resolve() == pathlib.Path(args.config).resolve()]
+        elif len(found) > 1:
+            sys.exit("More than one Freightarr is running. Add -c and the settings file of the one you mean:\n"
+                     + "\n".join(f"  process {pid}: -c {config}" for pid, config, _ in found))
+        if found:
+            process, args.config, state = found[0]
     adopt(STATE)
     if args.config == default:
         adopt(default.parent)
@@ -2459,7 +2607,7 @@ def main():
     if args.command == "check":
         sys.exit(check())
     if args.command == "login":
-        return ask_login()
+        return ask_login(state, process)
     host, port = CONFIG["web"].get("host", "127.0.0.1"), int(CONFIG["web"].get("port", 7979))
     if host not in LOOPBACK and default_login(CONFIG):
         sys.exit("Freightarr is set to open to the network, but it still has the default password, and this page can delete media.\n"
@@ -2467,7 +2615,9 @@ def main():
     try:
         server = WebServer((host, port), Handler)
     except OSError as e:
-        sys.exit(f"Can’t listen on {host}:{port}: {e.strerror}.")
+        others = [pid for pid, _, _ in running()]
+        sys.exit(f"Can’t listen on {host}:{port}: {e.strerror}."
+                 + (f" Another Freightarr is already running. Stop it with: kill {others[0]}" if others else ""))
     SESSIONS = Sessions()
     JOBS = Jobs()
     BARS = Bars(JOBS)
