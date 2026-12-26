@@ -176,7 +176,7 @@ Freightarr can delete media and log in to your servers over SSH, so treat it lik
 |---|---|
 | `freightarr.py` | Starts the web page |
 | `freightarr.py check` | Tests every login, API, folder and link |
-| `freightarr.py login` | Sets a new username and password. Restart Freightarr afterwards |
+| `freightarr.py login` | Sets a new username and password, and checks that they work |
 
 Add `-c FILE` to use another config file.
 
@@ -185,7 +185,7 @@ Settings are saved in `~/.config/freightarr/config.toml`. You can also write tha
 ## Questions
 
 **I forgot my password.**
-Run `python3 /opt/freightarr/freightarr.py login` on the server, then `systemctl restart freightarr`.
+Run `python3 /opt/freightarr/freightarr.py login` on the server. It works while Freightarr is running, and signs in once to check the new password.
 
 **I moved a title, but no space was freed.**
 The file was probably hardlinked to a torrent that is still seeding. The torrent keeps its own copy until you remove it.
